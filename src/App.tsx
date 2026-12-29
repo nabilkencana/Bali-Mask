@@ -133,6 +133,11 @@ export function App() {
     engineRef.current?.setSmoothingStrength(strength);
   };
 
+  const handleSelectHair = (hairId: string) => {
+    void engineRef.current?.selectHair(hairId);
+  };
+
+  const activeModel = HAIR_CATALOG.find((item) => item.id === telemetry.activeHairId) ?? HAIR_CATALOG[0];
   const isRunning = telemetry.status === "running";
   const isStarting = telemetry.status === "starting";
   const hasAspect = telemetry.videoWidth > 0 && telemetry.videoHeight > 0;
@@ -172,7 +177,7 @@ export function App() {
               Cermin Gaya Rambut
             </h1>
             <span className="text-xs text-[var(--text-secondary)]">
-              Fase 2.5: Ear Occluder, Hapus Rambut Asli &amp; Cahaya
+              Fase 2.5: Preview Rambut 3D, Ear Occluder &amp; Cahaya
             </span>
           </div>
           <p className="text-xs text-[var(--text-secondary)]">
@@ -203,7 +208,7 @@ export function App() {
               ref={canvasRef}
               width={1280}
               height={720}
-              aria-label="Preview cermin kamera dengan model rambut French Crop 3D"
+              aria-label={`Preview cermin kamera dengan model rambut ${activeModel.name}`}
               className={`block h-full w-full object-contain ${isRunning ? "opacity-100" : "opacity-0"}`}
             />
 
@@ -337,6 +342,7 @@ export function App() {
             onChangeAppearance={handleChangeAppearance}
             onResetCalibration={handleResetCalibration}
             onChangeSmoothing={handleChangeSmoothing}
+            onSelectHair={handleSelectHair}
           />
         )}
       </main>

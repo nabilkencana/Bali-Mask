@@ -20,6 +20,7 @@ interface DebugPanelProps {
   onChangeAppearance: (patch: Partial<HairAppearanceOptions>) => void;
   onResetCalibration: () => void;
   onChangeSmoothing: (strength: number) => void;
+  onSelectHair: (hairId: string) => void;
 }
 
 const STATUS_LABEL: Record<EngineStatus, string> = {
@@ -85,6 +86,7 @@ export function DebugPanel({
   onChangeAppearance,
   onResetCalibration,
   onChangeSmoothing,
+  onSelectHair,
 }: DebugPanelProps) {
   const [tab, setTab] = useState<"calibration" | "debug">("calibration");
 
@@ -154,8 +156,32 @@ export function DebugPanel({
       {tab === "calibration" && (
         <div id="panel-calibration" role="tabpanel" aria-labelledby="tab-calibration" className="p-3.5">
           <div className="border-b border-[var(--border-subtle)] pb-2.5">
-            <p className="text-xs text-[var(--text-secondary)]">Model aktif ({HAIR_STATUS_LABEL[telemetry.hairStatus]})</p>
-            <p className="mt-0.5 text-sm font-semibold text-[var(--text-primary)]">{activeModel.name}</p>
+            <div className="flex items-baseline justify-between gap-2">
+              <label htmlFor="select-hair-model" className="text-xs text-[var(--text-secondary)]">
+                Model rambut
+              </label>
+              <span className="text-xs text-[var(--text-secondary)]">
+                {HAIR_STATUS_LABEL[telemetry.hairStatus]}
+              </span>
+            </div>
+            <select
+              id="select-hair-model"
+              value={telemetry.activeHairId}
+              onChange={(event) => onSelectHair(event.target.value)}
+              className="mt-1.5 min-h-11 w-full rounded border border-[var(--border-subtle)] bg-[var(--surface-control)] px-3 text-sm font-medium text-[var(--text-primary)]"
+            >
+              {HAIR_CATALOG.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+            <p className="mt-1.5 text-xs leading-snug text-[var(--text-secondary)]">{activeModel.summary}</p>
+            {activeModel.asset.kind === "glb" && (
+              <p className="mt-1 text-xs leading-snug text-[var(--warning)]">
+                Aset pack sementara: verifikasi lisensi sebelum publikasi repo.
+              </p>
+            )}
           </div>
 
           <section aria-label="Penghapus rambut asli" className="border-b border-[var(--border-subtle)] py-2.5">

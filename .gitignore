@@ -1,6 +1,8 @@
 node_modules/
 dist/
 public/wasm/
+# Pack GLB sementara belum terverifikasi lisensinya; jangan di-commit ke repo publik.
+public/hair/pack/
 .DS_Store
 *.local
 .env
