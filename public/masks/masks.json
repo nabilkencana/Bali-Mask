@@ -10,6 +10,7 @@
       "hasEyeHoles": false,
       "hasSeparateJaw": false,
       "sacredStatus": "belum diverifikasi",
+      "storyStatus": "Cerita, watak, dan arti warna belum diverifikasi oleh guru tari atau budayawan Bali.",
       "intrinsicAlign": {
         "rotXDeg": 0,
         "rotYDeg": 4,
@@ -20,6 +21,98 @@
         "heightRatio": 1.11,
         "depthRatio": 0.22,
         "offsetYRatio": 0.015
+      }
+    },
+    {
+      "id": "topeng-ratu",
+      "name": "Topeng Ratu",
+      "url": "/masks/topeng_ratu.glb",
+      "sourceUrl": "https://sketchfab.com/3d-models/topeng-ratu-725b7c08b4bc4e89a4913b07ce553c89",
+      "credit": "nusaheritage.id",
+      "license": "CC-BY 4.0",
+      "hasEyeHoles": false,
+      "hasSeparateJaw": false,
+      "sacredStatus": "belum diverifikasi",
+      "storyStatus": "Cerita, watak, dan arti warna belum diverifikasi oleh guru tari atau budayawan Bali.",
+      "intrinsicAlign": {
+        "rotXDeg": 0,
+        "rotYDeg": 0,
+        "rotZDeg": 0
+      },
+      "fit": {
+        "widthRatio": 1.12,
+        "heightRatio": 1.1,
+        "depthRatio": 0.22,
+        "offsetYRatio": 0.01
+      }
+    },
+    {
+      "id": "topeng-raja-bedahulu",
+      "name": "Topeng Raja Bedahulu",
+      "url": "/masks/topeng_raja_bedahulu.glb",
+      "sourceUrl": "https://sketchfab.com/3d-models/topeng-raja-bedahulu-1cfcf56485d341fab6a5ccb4f1007a11",
+      "credit": "nusaheritage.id",
+      "license": "CC-BY 4.0",
+      "hasEyeHoles": false,
+      "hasSeparateJaw": false,
+      "sacredStatus": "belum diverifikasi",
+      "storyStatus": "Cerita, watak, dan arti warna belum diverifikasi oleh guru tari atau budayawan Bali.",
+      "intrinsicAlign": {
+        "rotXDeg": 0,
+        "rotYDeg": 0,
+        "rotZDeg": 0
+      },
+      "fit": {
+        "widthRatio": 1.18,
+        "heightRatio": 1.12,
+        "depthRatio": 0.22,
+        "offsetYRatio": 0.01
+      }
+    },
+    {
+      "id": "topeng-patih-manis",
+      "name": "Topeng Patih Manis",
+      "url": "/masks/topeng_patih_manis.glb",
+      "sourceUrl": "https://sketchfab.com/3d-models/none-1f689e5fa6054cc7832b1fa5f1d117c5",
+      "credit": "nusaheritage.id",
+      "license": "CC-BY 4.0",
+      "hasEyeHoles": false,
+      "hasSeparateJaw": false,
+      "sacredStatus": "belum diverifikasi",
+      "storyStatus": "Cerita, watak, dan arti warna belum diverifikasi oleh guru tari atau budayawan Bali.",
+      "intrinsicAlign": {
+        "rotXDeg": 0,
+        "rotYDeg": -90,
+        "rotZDeg": 0
+      },
+      "fit": {
+        "widthRatio": 1.14,
+        "heightRatio": 1.14,
+        "depthRatio": 0.22,
+        "offsetYRatio": 0.01
+      }
+    },
+    {
+      "id": "topeng-merdah",
+      "name": "Topeng Merdah",
+      "url": "/masks/topeng_merdah.glb",
+      "sourceUrl": "https://sketchfab.com/3d-models/none-6fc5d0fa88b046a693d8aa112e1a8d79",
+      "credit": "nusaheritage.id",
+      "license": "CC-BY 4.0",
+      "hasEyeHoles": false,
+      "hasSeparateJaw": false,
+      "sacredStatus": "belum diverifikasi",
+      "storyStatus": "Cerita, watak, dan arti warna belum diverifikasi oleh guru tari atau budayawan Bali.",
+      "intrinsicAlign": {
+        "rotXDeg": 0,
+        "rotYDeg": 180,
+        "rotZDeg": 0
+      },
+      "fit": {
+        "widthRatio": 1.44,
+        "heightRatio": 1.24,
+        "depthRatio": 0.22,
+        "offsetYRatio": 0.04
       }
     }
   ]

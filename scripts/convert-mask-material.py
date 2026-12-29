@@ -98,6 +98,9 @@ def convert(src: Path, dst: Path, max_tex: int, quality: int, copyright_text: st
 
     for mesh in gltf.get("meshes", []):
         for prim in mesh.get("primitives", []):
+            # Lewati primitif non-segitiga (misal garis liar mode=1 pada ekspor Sketchfab).
+            if prim.get("mode", 4) != 4:
+                continue
             attrs = prim.get("attributes", {})
             if "POSITION" not in attrs:
                 continue

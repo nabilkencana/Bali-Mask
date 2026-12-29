@@ -18,6 +18,7 @@ export interface MaskCatalogEntry {
   hasEyeHoles: boolean;
   hasSeparateJaw: boolean;
   sacredStatus: string;
+  storyStatus: string;
   intrinsicAlign: MaskIntrinsicAlign;
   fit: MaskFitSpec;
 }
@@ -104,8 +105,8 @@ function buildDetailMaps(sourceMap: THREE.Texture, maxAnisotropy: number): Gener
     const l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
     lum[i] = l;
 
-    // Deteksi kasar zona material dari warna asli: ornamen emas, cat bibir merah, celah gelap, dan kayu hijau.
-    const isGold = r > g * 1.04 && g > b * 1.3 && r > 0.28 && r - b > 0.14;
+    // Deteksi ketat ornamen emas/prada saja agar kulit kayu krem atau cokelat (Ratu, Patih Manis) tidak ikut jadi logam.
+    const isGold = r > 0.42 && g > 0.28 && r > g * 1.08 && g > b * 1.65 && r - b > 0.3;
     const isRed = !isGold && r > g * 1.35 && r > b * 1.3 && r > 0.2;
     const isDark = l < 0.15;
 
