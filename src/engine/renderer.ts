@@ -34,6 +34,9 @@ export class HeadSceneRenderer {
   private readonly occluderDebugGroup: THREE.Group;
   private readonly depthArcGroup: THREE.Group;
   private readonly hairContainer: THREE.Group;
+  private readonly hemiLight: THREE.HemisphereLight;
+  private readonly keyLight: THREE.DirectionalLight;
+  private readonly rimLight: THREE.DirectionalLight;
 
   private activeHair: HairAssetHandle | null = null;
   private activeHairOpacity = 1;
@@ -62,11 +65,24 @@ export class HeadSceneRenderer {
     this.renderer.setSize(safeW, safeH, false);
     this.renderer.setClearColor(0x000000, 0);
     this.renderer.sortObjects = true;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.0;
     this.domElement = this.renderer.domElement;
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(MEDIAPIPE_VERTICAL_FOV_DEG, safeW / safeH, 1, 2000);
     this.camera.position.set(0, 0, 0);
+
+    // Pencahayaan PBR agar normal map pada model rambut GLB menampilkan volume dan serat alami.
+    this.hemiLight = new THREE.HemisphereLight(0xf0f5ff, 0x3b3532, 1.3);
+    this.scene.add(this.hemiLight);
+    this.keyLight = new THREE.DirectionalLight(0xffffff, 1.5);
+    this.keyLight.position.set(10, 24, 28);
+    this.scene.add(this.keyLight);
+    this.rimLight = new THREE.DirectionalLight(0xcfe0ff, 0.32);
+    this.rimLight.position.set(-14, 10, -24);
+    this.scene.add(this.rimLight);
 
     this.headAnchor = new THREE.Group();
     this.headAnchor.visible = false;
@@ -235,11 +251,32 @@ export class HeadSceneRenderer {
   }
 
   applyLighting(lighting: HairLightingState): void {
+    if (this.appearance.autoLighting) {
+      const exp = Math.max(0.7, Math.min(1.3, lighting.exposure));
+      this.hemiLight.intensity = 1.25 * exp;
+      this.keyLight.intensity = 1.45 * exp;
+      this.keyLight.position.set(lighting.dirX * 22, 24, 28);
+      this.keyLight.color.setRGB(
+        Math.min(1, lighting.tint[0]),
+        Math.min(1, lighting.tint[1]),
+        Math.min(1, lighting.tint[2]),
+      );
+      this.rimLight.intensity = 0.32 * exp;
+    } else {
+      this.hemiLight.intensity = 1.3;
+      this.keyLight.intensity = 1.5;
+      this.keyLight.position.set(10, 24, 28);
+      this.keyLight.color.setRGB(1, 1, 1);
+      this.rimLight.intensity = 0.32;
+    }
     this.activeHair?.setLighting(lighting, this.appearance);
   }
 
   getSkullCoverage(): SkullCoverage | null {
     if (!this.activeHair) return null;
+    if (this.activeHair.getDepthBounds) {
+      return this.activeHair.getDepthBounds();
+    }
     const zCenter = this.activeHair.group.position.z;
     const zHalf = this.activeHair.group.scale.z;
     return {

@@ -44,6 +44,12 @@ export interface GlbHairSpec {
   id: string;
   label: string;
   url: string;
+  nodeName?: string;
+  rotationY?: number;
+  showScalp?: boolean;
+  colorTintMode?: "greyscale-hair" | "authored";
+  baseColorBoost?: number;
+  targetSize?: { width: number; height: number; depth: number };
   baseOffsetY?: number;
   baseOffsetZ?: number;
   baseScale?: number;
@@ -64,5 +70,6 @@ export interface HairAssetHandle {
   setOpacity(opacity: number): void;
   applyCalibration(calibration: HairCalibration): void;
   setLighting(lighting: HairLightingState, appearance: HairAppearanceOptions): void;
+  getDepthBounds?(): { frontCm: number; backCm: number };
   dispose(): void;
 }
