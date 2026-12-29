@@ -9,6 +9,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
+    "test": "node --test tests/*.test.ts",
     "setup:mediapipe": "node scripts/setup-mediapipe.mjs"
   },
   "dependencies": {
