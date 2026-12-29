@@ -11,6 +11,13 @@ const FACE_MODEL_PATH = "/models/face_landmarker.task";
 export const FACE_TESSELATION_CONNECTIONS = FaceLandmarker.FACE_LANDMARKS_TESSELATION;
 export const FACE_OVAL_CONNECTIONS = FaceLandmarker.FACE_LANDMARKS_FACE_OVAL;
 
+export function extractJawOpen(result: FaceLandmarkerResult | null): number {
+  const categories = result?.faceBlendshapes?.[0]?.categories;
+  if (!categories) return 0;
+  const entry = categories.find((c) => c.categoryName === "jawOpen");
+  return entry ? Math.max(0, Math.min(1, entry.score)) : 0;
+}
+
 export class FaceTracker {
   private landmarker: FaceLandmarker | null = null;
   private delegate: TrackingDelegate = null;
@@ -54,7 +61,7 @@ export class FaceTracker {
       },
       runningMode: "VIDEO",
       outputFacialTransformationMatrixes: true,
-      outputFaceBlendshapes: false,
+      outputFaceBlendshapes: true,
       numFaces: 1,
       minFaceDetectionConfidence: 0.5,
       minFacePresenceConfidence: 0.5,

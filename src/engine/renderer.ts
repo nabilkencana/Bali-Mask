@@ -1,16 +1,6 @@
 import * as THREE from "three";
-import { loadHairAsset } from "./hair/loader";
-import {
-  DEFAULT_HAIR_APPEARANCE,
-  DEFAULT_HAIR_CALIBRATION,
-  type HairAppearanceOptions,
-  type HairAssetHandle,
-  type HairAssetSpec,
-  type HairCalibration,
-} from "./hair/types";
-import type { HairLightingState } from "./lighting";
 import type { PoseSample } from "./smoothing";
-import type { DebugFlags, HeadPoseAngles, SkullCoverage } from "./types";
+import type { DebugFlags, HeadPoseAngles } from "./types";
 
 // MediaPipe Canonical Face Model memakai kamera virtual dengan FOV vertikal 63 derajat (satuan cm).
 const MEDIAPIPE_VERTICAL_FOV_DEG = 63;
@@ -18,34 +8,18 @@ const MEDIAPIPE_VERTICAL_FOV_DEG = 63;
 const OCCLUDER_SKULL_SCALE = new THREE.Vector3(7.9, 10.6, 9.6);
 const OCCLUDER_SKULL_POS = new THREE.Vector3(0, 2.0, -3.4);
 const OCCLUDER_NECK_POS = new THREE.Vector3(0, -11.5, -4.8);
-const OCCLUDER_EAR_BASE_SCALE = new THREE.Vector3(1.28, 2.6, 2.05);
 
 export class HeadSceneRenderer {
   readonly domElement: HTMLCanvasElement;
+  readonly maskContainer: THREE.Group;
+
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
   private readonly headAnchor: THREE.Group;
-
   private readonly axesHelper: THREE.AxesHelper;
   private readonly occluderDebugGroup: THREE.Group;
-  private readonly earDebugGroup: THREE.Group;
-  private readonly earLeftDepth: THREE.Mesh;
-  private readonly earRightDepth: THREE.Mesh;
-  private readonly earLeftWire: THREE.Mesh;
-  private readonly earRightWire: THREE.Mesh;
   private readonly depthArcGroup: THREE.Group;
-  private readonly hairContainer: THREE.Group;
-  private readonly hemiLight: THREE.HemisphereLight;
-  private readonly keyLight: THREE.DirectionalLight;
-  private readonly rimLight: THREE.DirectionalLight;
-
-  private activeHair: HairAssetHandle | null = null;
-  private activeHairOpacity = 1;
-  private calibration: HairCalibration = { ...DEFAULT_HAIR_CALIBRATION };
-  private appearance: HairAppearanceOptions = { ...DEFAULT_HAIR_APPEARANCE };
-  private showHair = true;
-  private hairLoadToken = 0;
 
   private readonly matrixScratch = new THREE.Matrix4();
   private readonly posScratch = new THREE.Vector3();
@@ -76,21 +50,20 @@ export class HeadSceneRenderer {
     this.camera = new THREE.PerspectiveCamera(MEDIAPIPE_VERTICAL_FOV_DEG, safeW / safeH, 1, 2000);
     this.camera.position.set(0, 0, 0);
 
-    // Pencahayaan PBR agar normal map pada model rambut GLB menampilkan volume dan serat alami.
-    this.hemiLight = new THREE.HemisphereLight(0xf0f5ff, 0x3b3532, 1.3);
-    this.scene.add(this.hemiLight);
-    this.keyLight = new THREE.DirectionalLight(0xffffff, 1.5);
-    this.keyLight.position.set(10, 24, 28);
-    this.scene.add(this.keyLight);
-    this.rimLight = new THREE.DirectionalLight(0xcfe0ff, 0.32);
-    this.rimLight.position.set(-14, 10, -24);
-    this.scene.add(this.rimLight);
+    // Pencahayaan dasar disiapkan sejak Fase 1 agar topeng GLB PBR langsung terbaca di Fase 2.
+    this.scene.add(new THREE.HemisphereLight(0xf3f6fa, 0x3b3532, 1.3));
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.4);
+    keyLight.position.set(12, 20, 28);
+    this.scene.add(keyLight);
+    const rimLight = new THREE.DirectionalLight(0xd9e3f0, 0.45);
+    rimLight.position.set(-14, 10, -24);
+    this.scene.add(rimLight);
 
     this.headAnchor = new THREE.Group();
     this.headAnchor.visible = false;
     this.scene.add(this.headAnchor);
 
-    // Sumbu XYZ (X merah, Y hijau, Z biru) memakai depthTest=false agar selalu terbaca saat debug.
+    // Sumbu XYZ (X merah, Y hijau, Z biru) selalu tampak di mode debug agar arah kepala mudah diperiksa.
     this.axesHelper = new THREE.AxesHelper(11);
     const axesMat = this.axesHelper.material;
     if (Array.isArray(axesMat)) {
@@ -126,37 +99,20 @@ export class HeadSceneRenderer {
     neckDepthMesh.renderOrder = -10;
     this.headAnchor.add(neckDepthMesh);
 
-    // Occluder telinga kiri dan kanan agar kuping asli selalu tampil di depan rambut saat menoleh.
-    const earGeo = new THREE.SphereGeometry(1, 20, 16);
-    this.earLeftDepth = new THREE.Mesh(earGeo, occluderDepthMat);
-    this.earLeftDepth.rotation.y = -0.16;
-    this.earLeftDepth.renderOrder = -9;
-    this.earRightDepth = new THREE.Mesh(earGeo, occluderDepthMat);
-    this.earRightDepth.rotation.y = 0.16;
-    this.earRightDepth.renderOrder = -9;
-    this.headAnchor.add(this.earLeftDepth, this.earRightDepth);
-
-    // Visual biru transparan terpisah untuk tengkorak/leher, dan kuning khusus panduan kuping.
+    // Visual biru transparan terpisah untuk debug supaya depth buffer occluder tetap aktif di semua mode.
     this.occluderDebugGroup = new THREE.Group();
     const debugFillMat = new THREE.MeshBasicMaterial({
       color: 0x38bdf8,
       transparent: true,
-      opacity: 0.28,
+      opacity: 0.22,
       depthWrite: false,
       side: THREE.FrontSide,
-    });
-    const earDebugMat = new THREE.MeshBasicMaterial({
-      color: 0xf59e0b,
-      wireframe: true,
-      transparent: true,
-      opacity: 0.65,
-      depthWrite: false,
     });
     const wireMat = new THREE.MeshBasicMaterial({
       color: 0x7dd3fc,
       wireframe: true,
       transparent: true,
-      opacity: 0.42,
+      opacity: 0.4,
       depthWrite: false,
     });
     const skullFill = new THREE.Mesh(skullGeo, debugFillMat);
@@ -174,26 +130,14 @@ export class HeadSceneRenderer {
     neckWire.position.copy(OCCLUDER_NECK_POS);
     neckWire.renderOrder = 1;
     this.occluderDebugGroup.add(skullFill, neckFill, skullWire, neckWire);
-    this.occluderDebugGroup.visible = false;
     this.headAnchor.add(this.occluderDebugGroup);
 
-    this.earDebugGroup = new THREE.Group();
-    this.earLeftWire = new THREE.Mesh(earGeo, earDebugMat);
-    this.earLeftWire.rotation.copy(this.earLeftDepth.rotation);
-    this.earLeftWire.renderOrder = 6;
-    this.earRightWire = new THREE.Mesh(earGeo, earDebugMat);
-    this.earRightWire.rotation.copy(this.earRightDepth.rotation);
-    this.earRightWire.renderOrder = 6;
-    this.earDebugGroup.add(this.earLeftWire, this.earRightWire);
-    this.earDebugGroup.visible = false;
-    this.headAnchor.add(this.earDebugGroup);
+    // Slot kosong untuk menampung satu topeng GLB aktif pada Fase 2.
+    this.maskContainer = new THREE.Group();
+    this.maskContainer.name = "mask-container";
+    this.headAnchor.add(this.maskContainer);
 
-    this.applyEarCalibration(this.calibration);
-
-    this.hairContainer = new THREE.Group();
-    this.headAnchor.add(this.hairContainer);
-
-    // Benda uji kedalaman di belakang kepala untuk membuktikan occluder bekerja.
+    // Benda uji kedalaman di belakang kepala untuk membuktikan occluder menyembunyikan objek belakang.
     this.depthArcGroup = new THREE.Group();
     const arcGeo = new THREE.TorusGeometry(10.2, 0.55, 12, 48, Math.PI * 1.2);
     const arcMat = new THREE.MeshBasicMaterial({
@@ -207,7 +151,7 @@ export class HeadSceneRenderer {
     arcMesh.position.set(0, 2.2, OCCLUDER_SKULL_POS.z);
     arcMesh.renderOrder = 4;
 
-    const backBeadGeo = new THREE.SphereGeometry(1.1, 16, 12);
+    const backBeadGeo = new THREE.SphereGeometry(1.15, 16, 12);
     const backBeadMat = new THREE.MeshBasicMaterial({
       color: 0xf07b74,
       depthTest: true,
@@ -219,88 +163,6 @@ export class HeadSceneRenderer {
 
     this.depthArcGroup.add(arcMesh, backBead);
     this.headAnchor.add(this.depthArcGroup);
-  }
-
-  async setHairAsset(spec: HairAssetSpec): Promise<void> {
-    const token = ++this.hairLoadToken;
-    const handle = await loadHairAsset(spec);
-
-    // Abaikan hasil muat lama bila pengguna keburu berganti model atau menutup engine.
-    if (token !== this.hairLoadToken) {
-      handle.dispose();
-      return;
-    }
-
-    if (this.activeHair) {
-      this.hairContainer.remove(this.activeHair.group);
-      this.activeHair.dispose();
-    }
-
-    this.activeHair = handle;
-    handle.applyCalibration(this.calibration);
-    handle.setOpacity(this.showHair ? this.activeHairOpacity : 0);
-    this.hairContainer.add(handle.group);
-  }
-
-  setCalibration(cal: HairCalibration): void {
-    this.calibration = { ...cal };
-    this.applyEarCalibration(this.calibration);
-    this.activeHair?.applyCalibration(this.calibration);
-  }
-
-  private applyEarCalibration(cal: HairCalibration): void {
-    const sx = OCCLUDER_EAR_BASE_SCALE.x * cal.earScale;
-    const sy = OCCLUDER_EAR_BASE_SCALE.y * cal.earScale;
-    const sz = OCCLUDER_EAR_BASE_SCALE.z * cal.earScale;
-
-    this.earLeftDepth.position.set(cal.earOffsetX, cal.earOffsetY, cal.earOffsetZ);
-    this.earLeftDepth.scale.set(sx, sy, sz);
-    this.earRightDepth.position.set(-cal.earOffsetX, cal.earOffsetY, cal.earOffsetZ);
-    this.earRightDepth.scale.set(sx, sy, sz);
-
-    this.earLeftWire.position.copy(this.earLeftDepth.position);
-    this.earLeftWire.scale.copy(this.earLeftDepth.scale);
-    this.earRightWire.position.copy(this.earRightDepth.position);
-    this.earRightWire.scale.copy(this.earRightDepth.scale);
-  }
-
-  setAppearance(appearance: HairAppearanceOptions): void {
-    this.appearance = { ...appearance };
-  }
-
-  applyLighting(lighting: HairLightingState): void {
-    if (this.appearance.autoLighting) {
-      const exp = Math.max(0.7, Math.min(1.3, lighting.exposure));
-      this.hemiLight.intensity = 1.25 * exp;
-      this.keyLight.intensity = 1.45 * exp;
-      this.keyLight.position.set(lighting.dirX * 22, 24, 28);
-      this.keyLight.color.setRGB(
-        Math.min(1, lighting.tint[0]),
-        Math.min(1, lighting.tint[1]),
-        Math.min(1, lighting.tint[2]),
-      );
-      this.rimLight.intensity = 0.32 * exp;
-    } else {
-      this.hemiLight.intensity = 1.3;
-      this.keyLight.intensity = 1.5;
-      this.keyLight.position.set(10, 24, 28);
-      this.keyLight.color.setRGB(1, 1, 1);
-      this.rimLight.intensity = 0.32;
-    }
-    this.activeHair?.setLighting(lighting, this.appearance);
-  }
-
-  getSkullCoverage(): SkullCoverage | null {
-    if (!this.activeHair) return null;
-    if (this.activeHair.getDepthBounds) {
-      return this.activeHair.getDepthBounds();
-    }
-    const zCenter = this.activeHair.group.position.z;
-    const zHalf = this.activeHair.group.scale.z;
-    return {
-      frontCm: Number((zCenter + zHalf).toFixed(1)),
-      backCm: Number((zCenter - zHalf).toFixed(1)),
-    };
   }
 
   decomposeMatrix(matrixData: number[]): { sample: PoseSample; angles: HeadPoseAngles } | null {
@@ -340,9 +202,6 @@ export class HeadSceneRenderer {
     this.axesHelper.visible = debug.showAxes;
     this.depthArcGroup.visible = debug.showDepthArc;
     this.occluderDebugGroup.visible = debug.showOccluder;
-    this.earDebugGroup.visible = debug.showOccluder || debug.showEarGuide;
-    this.showHair = debug.showHair;
-    this.activeHair?.setOpacity(this.showHair ? this.activeHairOpacity : 0);
   }
 
   renderPose(pose: PoseSample | null, opacity: number): boolean {
@@ -352,25 +211,16 @@ export class HeadSceneRenderer {
       return false;
     }
 
-    this.activeHairOpacity = opacity;
     this.headAnchor.position.set(pose.position.x, pose.position.y, pose.position.z);
     this.headAnchor.quaternion.set(pose.quaternion.x, pose.quaternion.y, pose.quaternion.z, pose.quaternion.w);
     this.headAnchor.scale.set(pose.scale.x, pose.scale.y, pose.scale.z);
     this.headAnchor.visible = true;
 
-    this.activeHair?.setOpacity(this.showHair ? opacity : 0);
     this.renderer.render(this.scene, this.camera);
     return true;
   }
 
   dispose(): void {
-    this.hairLoadToken += 1;
-    if (this.activeHair) {
-      this.hairContainer.remove(this.activeHair.group);
-      this.activeHair.dispose();
-      this.activeHair = null;
-    }
-
     const disposedGeos = new Set<THREE.BufferGeometry>();
     const disposedMats = new Set<THREE.Material>();
 

@@ -37,23 +37,13 @@ export function createTrackerLoadError(err: unknown): EngineErrorInfo {
   };
 }
 
-export function createHairLoadError(err: unknown): EngineErrorInfo {
-  const detail = err instanceof Error && err.message ? err.message : "Gagal memuat tekstur model rambut.";
+export function createMaskLoadError(err: unknown): EngineErrorInfo {
+  const detail = err instanceof Error && err.message ? err.message : "Gagal memuat model topeng 3D.";
   return {
-    code: "hair-load-failed",
-    title: "Aset rambut 3D gagal dimuat",
+    code: "mask-load-failed",
+    title: "Aset topeng 3D gagal dimuat",
     message: detail,
-    hint: "Pastikan file tekstur rambut tersedia di folder public/hair/ lalu muat ulang halaman.",
-  };
-}
-
-export function createSegmenterLoadError(err: unknown): EngineErrorInfo {
-  const detail = err instanceof Error && err.message ? err.message : "Gagal memuat model segmentasi rambut.";
-  return {
-    code: "segmenter-load-failed",
-    title: "Segmentasi rambut asli gagal dimuat",
-    message: detail,
-    hint: "Pastikan npm run setup:mediapipe sudah dijalankan sehingga public/models/selfie_multiclass_256x256.tflite tersedia.",
+    hint: "Pastikan file GLB topeng tersedia di folder public/masks/ lalu muat ulang halaman.",
   };
 }
 
