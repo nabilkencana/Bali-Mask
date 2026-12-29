@@ -16,7 +16,10 @@ const INITIAL_TELEMETRY: EngineTelemetry = {
   gestureCount: 0,
   maskRevealed: true,
   maskStatus: "idle",
+  maskCatalog: [],
   activeMask: null,
+  activeMaskIndex: 0,
+  lastSnapshotName: null,
   autoFit: null,
   faceDetected: false,
   poseHolding: false,
@@ -82,6 +85,18 @@ export function App() {
     engineRef.current?.setDebugFlag(key, value);
   };
 
+  const handleSelectMask = (maskId: string) => {
+    void engineRef.current?.selectMask(maskId);
+  };
+
+  const handleNextMask = () => {
+    void engineRef.current?.nextMask();
+  };
+
+  const handleCapturePhoto = () => {
+    engineRef.current?.captureSnapshot();
+  };
+
   const isRunning = telemetry.status === "running";
   const isStarting = telemetry.status === "starting";
   const hasAspect = telemetry.videoWidth > 0 && telemetry.videoHeight > 0;
@@ -126,7 +141,7 @@ export function App() {
               Cermin Topeng Bali
             </h1>
             <span className="text-xs text-[var(--text-secondary)]">
-              Fase 3: Tangan &amp; Gestur {activeMaskName}
+              Fase 4: Katalog {telemetry.maskCatalog.length || 5} Topeng &amp; Foto
             </span>
           </div>
           <p className="text-xs text-[var(--text-secondary)]">
@@ -262,6 +277,27 @@ export function App() {
                 </button>
               )}
 
+              {isRunning && telemetry.maskCatalog.length > 1 && (
+                <button
+                  type="button"
+                  onClick={handleNextMask}
+                  disabled={telemetry.maskStatus === "loading"}
+                  className="min-h-11 rounded border border-[var(--accent)] bg-[var(--surface-panel)] px-4 py-2 text-sm font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--surface-control)] disabled:opacity-60"
+                >
+                  Ganti Topeng
+                </button>
+              )}
+
+              {isRunning && (
+                <button
+                  type="button"
+                  onClick={handleCapturePhoto}
+                  className="min-h-11 rounded border border-[var(--border-subtle)] bg-[var(--surface-panel)] px-4 py-2 text-sm font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--surface-control)]"
+                >
+                  Ambil Foto
+                </button>
+              )}
+
               <button
                 type="button"
                 aria-expanded={panelOpen}
@@ -274,9 +310,38 @@ export function App() {
             </div>
 
             <p className="tabular-nums text-xs text-[var(--text-secondary)]">
-              {isRunning && telemetry.fps !== null ? `${telemetry.fps} FPS` : "Siap untuk uji tangan dan gestur tutup-buka"}
+              {isRunning && telemetry.fps !== null ? `${telemetry.fps} FPS` : "Siap untuk mencoba 5 topeng Bali 3D"}
             </p>
           </div>
+
+          {isRunning && telemetry.maskCatalog.length > 0 && (
+            <div role="group" aria-label="Pilih topeng Bali 3D" className="mt-3 flex flex-wrap gap-2">
+              {telemetry.maskCatalog.map((entry, idx) => {
+                const isActive = idx === telemetry.activeMaskIndex;
+                return (
+                  <button
+                    key={entry.id}
+                    type="button"
+                    aria-pressed={isActive}
+                    onClick={() => handleSelectMask(entry.id)}
+                    className={`min-h-11 rounded border px-3 py-2 text-xs font-medium transition-colors sm:text-sm ${
+                      isActive
+                        ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]"
+                        : "border-[var(--border-subtle)] bg-[var(--surface-panel)] text-[var(--text-primary)] hover:bg-[var(--surface-control)]"
+                    }`}
+                  >
+                    {entry.name}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {telemetry.lastSnapshotName && (
+            <p role="status" aria-live="polite" className="mt-2 text-xs text-[var(--text-secondary)]">
+              Foto disimpan lokal: {telemetry.lastSnapshotName}
+            </p>
+          )}
         </section>
 
         {panelOpen && <DebugPanel telemetry={telemetry} onToggleDebug={handleToggleDebug} />}

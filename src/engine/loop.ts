@@ -118,7 +118,10 @@ export class MirrorEngine {
   private coverProgress = 0;
   private gestureCount = 0;
   private maskStatus: MaskLoadStatus = "idle";
+  private maskCatalog: MaskCatalogEntry[] = [];
   private activeMask: MaskCatalogEntry | null = null;
+  private activeMaskIndex = 0;
+  private lastSnapshotName: string | null = null;
   private autoFitInfo: AutoFitInfo | null = null;
   private faceDetected = false;
   private poseHolding = false;
@@ -255,6 +258,37 @@ export class MirrorEngine {
     this.emitTelemetry(true);
   }
 
+  async selectMask(maskId: string): Promise<void> {
+    if (this.disposed || !this.renderer3d || this.maskCatalog.length === 0) return;
+    const idx = this.maskCatalog.findIndex((m) => m.id === maskId);
+    if (idx < 0 || idx === this.activeMaskIndex && this.maskStatus === "ready") return;
+    await this.loadMaskAtIndex(idx, this.startToken);
+  }
+
+  async nextMask(): Promise<void> {
+    if (this.disposed || !this.renderer3d || this.maskCatalog.length <= 1) return;
+    const nextIdx = (this.activeMaskIndex + 1) % this.maskCatalog.length;
+    await this.loadMaskAtIndex(nextIdx, this.startToken);
+  }
+
+  captureSnapshot(): string | null {
+    if (this.status !== "running" || this.canvas.width <= 0 || this.canvas.height <= 0) return null;
+    try {
+      const dataUrl = this.canvas.toDataURL("image/png");
+      const slug = this.activeMask?.id ?? "topeng";
+      const fileName = `cermin-${slug}.png`;
+      const link = document.createElement("a");
+      link.href = dataUrl;
+      link.download = fileName;
+      link.click();
+      this.lastSnapshotName = fileName;
+      this.emitTelemetry(true);
+      return fileName;
+    } catch {
+      return null;
+    }
+  }
+
   dispose(): void {
     this.disposed = true;
     this.startToken += 1;
@@ -274,15 +308,32 @@ export class MirrorEngine {
     try {
       const catalog = await loadMaskCatalog();
       if (this.disposed || token !== this.startToken) return;
-      const first = catalog[0];
-      this.activeMask = first;
-
-      await this.renderer3d.setMask(first);
+      this.maskCatalog = catalog;
+      await this.loadMaskAtIndex(0, token);
+    } catch (err) {
       if (this.disposed || token !== this.startToken) return;
+      this.maskStatus = "error";
+      this.error = createMaskLoadError(err);
+      this.emitTelemetry(true);
+    }
+  }
+
+  private async loadMaskAtIndex(idx: number, token: number): Promise<void> {
+    if (!this.renderer3d) return;
+    const entry = this.maskCatalog[idx];
+    if (!entry) return;
+    this.activeMaskIndex = idx;
+    this.activeMask = entry;
+    this.maskStatus = "loading";
+    this.emitTelemetry(true);
+
+    try {
+      await this.renderer3d.setMask(entry);
+      if (this.disposed || token !== this.startToken || this.activeMaskIndex !== idx) return;
       this.maskStatus = "ready";
       this.emitTelemetry(true);
     } catch (err) {
-      if (this.disposed || token !== this.startToken) return;
+      if (this.disposed || token !== this.startToken || this.activeMaskIndex !== idx) return;
       this.maskStatus = "error";
       this.error = createMaskLoadError(err);
       this.emitTelemetry(true);
@@ -526,8 +577,9 @@ export class MirrorEngine {
       this.gestureState = gestureOut.state;
       this.coverProgress = gestureOut.coverProgress;
       if (gestureOut.triggered) {
-        // Saat baru ada 1 topeng, topeng tetap terpasang; pergantian antar model diaktifkan di Fase 4.
+        // Gestur tutup-buka mengganti ke topeng berikutnya tanpa pernah meninggalkan wajah tanpa topeng.
         this.gestureCount += 1;
+        void this.nextMask();
         this.emitTelemetry(true, now);
       }
 
@@ -679,7 +731,10 @@ export class MirrorEngine {
       gestureCount: this.gestureCount,
       maskRevealed: true,
       maskStatus: this.maskStatus,
+      maskCatalog: this.maskCatalog,
       activeMask: this.activeMask,
+      activeMaskIndex: this.activeMaskIndex,
+      lastSnapshotName: this.lastSnapshotName,
       autoFit: this.autoFitInfo,
       faceDetected: this.faceDetected,
       poseHolding: this.poseHolding,

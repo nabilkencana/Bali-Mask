@@ -71,7 +71,10 @@ export interface EngineTelemetry {
   gestureCount: number;
   maskRevealed: boolean;
   maskStatus: MaskLoadStatus;
+  maskCatalog: MaskCatalogEntry[];
   activeMask: MaskCatalogEntry | null;
+  activeMaskIndex: number;
+  lastSnapshotName: string | null;
   autoFit: AutoFitInfo | null;
   faceDetected: boolean;
   poseHolding: boolean;

@@ -72,6 +72,7 @@ export function DebugPanel({ telemetry, onToggleDebug }: DebugPanelProps) {
   const jawPct = Math.round(telemetry.jawOpen * 100);
   const mask = telemetry.activeMask;
   const fit = telemetry.autoFit;
+  const orderText = telemetry.maskCatalog.length > 0 ? `${telemetry.activeMaskIndex + 1} / ${telemetry.maskCatalog.length}` : "-";
 
   return (
     <aside
@@ -81,13 +82,15 @@ export function DebugPanel({ telemetry, onToggleDebug }: DebugPanelProps) {
     >
       <div className="border-b border-[var(--border-subtle)] pb-2.5">
         <p className="text-xs text-[var(--text-secondary)]">
-          Topeng aktif ({MASK_STATUS_LABEL[telemetry.maskStatus]})
+          Topeng aktif ({MASK_STATUS_LABEL[telemetry.maskStatus]} | {orderText})
         </p>
         <p className="mt-0.5 text-sm font-semibold text-[var(--text-primary)]">
           {mask ? mask.name : "Topeng Rama"}
         </p>
         <p className="mt-1 text-xs leading-snug text-[var(--text-secondary)]">
-          Ukuran topeng menyesuaikan bentuk wajah tiap pengguna secara otomatis dari dahi, dagu, dan tepi pipi.
+          {mask
+            ? mask.storyStatus
+            : "Tutup wajah sekitar 0,3 detik lalu buka tangan untuk berganti ke topeng berikutnya."}
         </p>
         {mask && (
           <p className="mt-1.5 text-xs leading-snug text-[var(--text-secondary)]">
