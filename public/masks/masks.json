@@ -10,15 +10,16 @@
       "hasEyeHoles": false,
       "hasSeparateJaw": false,
       "sacredStatus": "belum diverifikasi",
-      "baseHeightCm": 21.0,
-      "calibration": {
-        "scale": 1.13,
-        "offsetX": 0.0,
-        "offsetY": 0.4,
-        "offsetZ": 5.6,
+      "intrinsicAlign": {
         "rotXDeg": 0,
         "rotYDeg": 4,
         "rotZDeg": 0
+      },
+      "fit": {
+        "widthRatio": 1.05,
+        "heightRatio": 1.04,
+        "depthRatio": 0.24,
+        "offsetYRatio": 0.01
       }
     }
   ]

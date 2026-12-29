@@ -1,11 +1,8 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import type { AutoFitResult, MaskFitSpec } from "./autoFit";
 
-export interface MaskCalibration {
-  scale: number;
-  offsetX: number;
-  offsetY: number;
-  offsetZ: number;
+export interface MaskIntrinsicAlign {
   rotXDeg: number;
   rotYDeg: number;
   rotZDeg: number;
@@ -21,8 +18,8 @@ export interface MaskCatalogEntry {
   hasEyeHoles: boolean;
   hasSeparateJaw: boolean;
   sacredStatus: string;
-  baseHeightCm: number;
-  calibration: MaskCalibration;
+  intrinsicAlign: MaskIntrinsicAlign;
+  fit: MaskFitSpec;
 }
 
 interface MaskCatalogFile {
@@ -32,12 +29,10 @@ interface MaskCatalogFile {
 export interface MaskAssetHandle {
   entry: MaskCatalogEntry;
   group: THREE.Group;
-  applyCalibration(cal: MaskCalibration): void;
+  applyAutoFit(fit: AutoFitResult): void;
   setOpacity(opacity: number): void;
   dispose(): void;
 }
-
-const CALIBRATION_STORAGE_KEY = "cermin-topeng-bali:calibrations:v1";
 
 export async function loadMaskCatalog(): Promise<MaskCatalogEntry[]> {
   const res = await fetch("/masks/masks.json");
@@ -51,61 +46,38 @@ export async function loadMaskCatalog(): Promise<MaskCatalogEntry[]> {
   return data.masks;
 }
 
-export function loadSavedCalibration(maskId: string): MaskCalibration | null {
-  try {
-    const raw = window.localStorage.getItem(CALIBRATION_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Record<string, MaskCalibration>;
-    const cal = parsed[maskId];
-    if (!cal || typeof cal.scale !== "number") return null;
-    return cal;
-  } catch {
-    return null;
-  }
-}
-
-export function saveCalibration(maskId: string, cal: MaskCalibration): boolean {
-  try {
-    const raw = window.localStorage.getItem(CALIBRATION_STORAGE_KEY);
-    const parsed = raw ? (JSON.parse(raw) as Record<string, MaskCalibration>) : {};
-    parsed[maskId] = cal;
-    window.localStorage.setItem(CALIBRATION_STORAGE_KEY, JSON.stringify(parsed));
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-export function clearSavedCalibration(maskId: string): void {
-  try {
-    const raw = window.localStorage.getItem(CALIBRATION_STORAGE_KEY);
-    if (!raw) return;
-    const parsed = JSON.parse(raw) as Record<string, MaskCalibration>;
-    delete parsed[maskId];
-    window.localStorage.setItem(CALIBRATION_STORAGE_KEY, JSON.stringify(parsed));
-  } catch {
-    // Abaikan jika penyimpanan lokal diblokir browser.
-  }
-}
-
-// Lazy load satu file GLB topeng dan normalisasi pusat serta tingginya ke skala wajah (cm).
+// Lazy load satu file GLB topeng dan normalisasi ukurannya ke dimensi 1x1x? sehingga auto-fit tinggal mengatur cm asli.
 export async function loadMaskAsset(entry: MaskCatalogEntry): Promise<MaskAssetHandle> {
   const loader = new GLTFLoader();
   const gltf = await loader.loadAsync(entry.url);
 
   gltf.scene.updateMatrixWorld(true);
-  const rawBox = new THREE.Box3().setFromObject(gltf.scene);
+  const alignedPivot = new THREE.Group();
+  alignedPivot.rotation.set(
+    THREE.MathUtils.degToRad(entry.intrinsicAlign.rotXDeg),
+    THREE.MathUtils.degToRad(entry.intrinsicAlign.rotYDeg),
+    THREE.MathUtils.degToRad(entry.intrinsicAlign.rotZDeg),
+    "YXZ",
+  );
+  alignedPivot.add(gltf.scene);
+  alignedPivot.updateMatrixWorld(true);
+
+  const alignedBox = new THREE.Box3().setFromObject(alignedPivot);
   const rawCenter = new THREE.Vector3();
   const rawSize = new THREE.Vector3();
-  rawBox.getCenter(rawCenter);
-  rawBox.getSize(rawSize);
+  alignedBox.getCenter(rawCenter);
+  alignedBox.getSize(rawSize);
 
-  const normalizeScale = entry.baseHeightCm / Math.max(rawSize.y, 1e-4);
+  const safeW = Math.max(rawSize.x, 1e-4);
+  const safeH = Math.max(rawSize.y, 1e-4);
+  const safeD = Math.max(rawSize.z, 1e-4);
+  const depthPerHeight = safeD / safeH;
 
-  const normalizedPivot = new THREE.Group();
-  gltf.scene.position.set(-rawCenter.x * normalizeScale, -rawCenter.y * normalizeScale, -rawCenter.z * normalizeScale);
-  gltf.scene.scale.setScalar(normalizeScale);
-  normalizedPivot.add(gltf.scene);
+  // Pusat mesh digeser tepat ke (0,0,0) lalu diskalakan menjadi lebar=1, tinggi=1 sebelum dipasang ke wajah.
+  const unitGroup = new THREE.Group();
+  alignedPivot.position.set(-rawCenter.x, -rawCenter.y, -rawCenter.z);
+  unitGroup.add(alignedPivot);
+  unitGroup.scale.set(1 / safeW, 1 / safeH, depthPerHeight / safeD);
 
   const materials: THREE.Material[] = [];
   const geometries = new Set<THREE.BufferGeometry>();
@@ -137,24 +109,17 @@ export async function loadMaskAsset(entry: MaskCatalogEntry): Promise<MaskAssetH
 
   const root = new THREE.Group();
   root.name = `mask-${entry.id}`;
-  root.add(normalizedPivot);
+  root.add(unitGroup);
 
-  const applyCalibration = (cal: MaskCalibration) => {
-    root.scale.setScalar(cal.scale);
-    root.position.set(cal.offsetX, cal.offsetY, cal.offsetZ);
-    root.rotation.set(
-      THREE.MathUtils.degToRad(cal.rotXDeg),
-      THREE.MathUtils.degToRad(cal.rotYDeg),
-      THREE.MathUtils.degToRad(cal.rotZDeg),
-      "YXZ",
-    );
+  const applyAutoFit = (fit: AutoFitResult) => {
+    root.position.set(fit.centerX, fit.centerY, fit.centerZ);
+    root.scale.set(fit.widthCm, fit.heightCm, fit.heightCm);
   };
 
   const setOpacity = (opacity: number) => {
     const clamped = Math.max(0, Math.min(1, opacity));
     const wantTransparent = clamped < 0.99;
     for (const mat of materials) {
-      // Gunakan mode solid penuh saat wajah terdeteksi agar depth sorting topeng bersih.
       if (mat.transparent !== wantTransparent) {
         mat.transparent = wantTransparent;
         mat.needsUpdate = true;
@@ -173,6 +138,5 @@ export async function loadMaskAsset(entry: MaskCatalogEntry): Promise<MaskAssetH
     for (const tex of textures) tex.dispose();
   };
 
-  applyCalibration(entry.calibration);
-  return { entry, group: root, applyCalibration, setOpacity, dispose };
+  return { entry, group: root, applyAutoFit, setOpacity, dispose };
 }
