@@ -16,10 +16,10 @@
         "rotZDeg": 0
       },
       "fit": {
-        "widthRatio": 1.04,
-        "heightRatio": 1.04,
+        "widthRatio": 1.13,
+        "heightRatio": 1.11,
         "depthRatio": 0.22,
-        "offsetYRatio": 0.01
+        "offsetYRatio": 0.015
       }
     }
   ]

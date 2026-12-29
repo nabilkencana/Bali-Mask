@@ -21,11 +21,11 @@ export interface AutoFitResult {
   locked: boolean;
 }
 
-// Landmark MediaPipe: 10 dahi atas, 152 dagu, 234 tepi kanan wajah, 454 tepi kiri wajah.
-const LM_FOREHEAD = 10;
-const LM_CHIN = 152;
-const LM_RIGHT_CHEEK = 234;
-const LM_LEFT_CHEEK = 454;
+// 36 indeks FACE_OVAL resmi dari @mediapipe/tasks-vision agar ukuran topeng mengikuti wireframe wajah penuh.
+export const FACE_OVAL_INDICES: ReadonlyArray<number> = [
+  10, 21, 54, 58, 67, 93, 103, 109, 127, 132, 136, 148, 149, 150, 152, 162, 172, 176,
+  234, 251, 284, 288, 297, 323, 332, 338, 356, 361, 365, 377, 378, 379, 389, 397, 400, 454,
+];
 
 const DEFAULT_WIDTH_CM = 14.2;
 const DEFAULT_HEIGHT_CM = 17.2;
@@ -57,11 +57,7 @@ export function measureUserFaceInHeadSpace(
   pose: PoseSample,
   aspect: number,
 ): FaceMeasurement | null {
-  const lmTop = landmarks[LM_FOREHEAD];
-  const lmChin = landmarks[LM_CHIN];
-  const lmRight = landmarks[LM_RIGHT_CHEEK];
-  const lmLeft = landmarks[LM_LEFT_CHEEK];
-  if (!lmTop || !lmChin || !lmRight || !lmLeft || aspect <= 0) return null;
+  if (aspect <= 0 || landmarks.length < 455) return null;
 
   const quat = new THREE.Quaternion(pose.quaternion.x, pose.quaternion.y, pose.quaternion.z, pose.quaternion.w);
   const pos = new THREE.Vector3(pose.position.x, pose.position.y, pose.position.z);
@@ -74,27 +70,38 @@ export function measureUserFaceInHeadSpace(
   const planePoint = new THREE.Vector3(0, 0, FACE_PLANE_LOCAL_Z).applyMatrix4(headMatrix);
   const denomBase = planePoint.dot(normal);
 
-  const intersectLandmark = (lm: NormalizedLandmark): THREE.Vector3 | null => {
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  let validCount = 0;
+
+  const ray = new THREE.Vector3();
+  for (const idx of FACE_OVAL_INDICES) {
+    const lm = landmarks[idx];
+    if (!lm) continue;
     const ndcX = lm.x * 2 - 1;
     const ndcY = 1 - lm.y * 2;
-    const ray = new THREE.Vector3(ndcX * TAN_HALF_FOV_V * aspect, ndcY * TAN_HALF_FOV_V, -1);
+    ray.set(ndcX * TAN_HALF_FOV_V * aspect, ndcY * TAN_HALF_FOV_V, -1);
     const denom = ray.dot(normal);
-    if (Math.abs(denom) < 1e-4) return null;
+    if (Math.abs(denom) < 1e-4) continue;
     const t = denomBase / denom;
-    if (t <= 0) return null;
-    return ray.multiplyScalar(t).applyMatrix4(invHeadMatrix);
-  };
+    if (t <= 0) continue;
+    ray.multiplyScalar(t).applyMatrix4(invHeadMatrix);
 
-  const pTop = intersectLandmark(lmTop);
-  const pChin = intersectLandmark(lmChin);
-  const pRight = intersectLandmark(lmRight);
-  const pLeft = intersectLandmark(lmLeft);
-  if (!pTop || !pChin || !pRight || !pLeft) return null;
+    if (ray.x < minX) minX = ray.x;
+    if (ray.x > maxX) maxX = ray.x;
+    if (ray.y < minY) minY = ray.y;
+    if (ray.y > maxY) maxY = ray.y;
+    validCount += 1;
+  }
 
-  const widthCm = clamp(Math.abs(pLeft.x - pRight.x), MIN_FACE_WIDTH_CM, MAX_FACE_WIDTH_CM);
-  const heightCm = clamp(Math.abs(pTop.y - pChin.y), MIN_FACE_HEIGHT_CM, MAX_FACE_HEIGHT_CM);
-  const centerX = clamp((pLeft.x + pRight.x) * 0.5, -2.5, 2.5);
-  const centerY = clamp((pTop.y + pChin.y) * 0.5, -3.5, 3.5);
+  if (validCount < 8 || !Number.isFinite(minX)) return null;
+
+  const widthCm = clamp(maxX - minX, MIN_FACE_WIDTH_CM, MAX_FACE_WIDTH_CM);
+  const heightCm = clamp(maxY - minY, MIN_FACE_HEIGHT_CM, MAX_FACE_HEIGHT_CM);
+  const centerX = clamp((minX + maxX) * 0.5, -2.5, 2.5);
+  const centerY = clamp((minY + maxY) * 0.5, -3.5, 3.5);
 
   return { widthCm, heightCm, centerX, centerY };
 }
