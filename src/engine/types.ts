@@ -1,4 +1,4 @@
-import type { MaskCalibration, MaskCatalogEntry } from "./maskLoader";
+import type { MaskCatalogEntry } from "./maskLoader";
 
 export type EngineStatus = "idle" | "starting" | "running" | "error";
 
@@ -47,14 +47,19 @@ export interface CameraLightSample {
   tint: [number, number, number];
 }
 
+export interface AutoFitInfo {
+  faceWidthCm: number;
+  faceHeightCm: number;
+  locked: boolean;
+}
+
 export interface EngineTelemetry {
   status: EngineStatus;
   trackingStatus: TrackingStatus;
   trackingDelegate: TrackingDelegate;
   maskStatus: MaskLoadStatus;
   activeMask: MaskCatalogEntry | null;
-  calibration: MaskCalibration;
-  smoothingStrength: number;
+  autoFit: AutoFitInfo | null;
   faceDetected: boolean;
   poseHolding: boolean;
   poseOpacity: number;

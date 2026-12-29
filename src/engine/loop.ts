@@ -1,4 +1,5 @@
 import type { NormalizedLandmark } from "@mediapipe/tasks-vision";
+import { FaceAutoFitter } from "./autoFit";
 import {
   detectWebglSupport,
   isCameraApiAvailable,
@@ -14,14 +15,7 @@ import {
   createWebglUnavailableError,
   mapCameraError,
 } from "./errors";
-import {
-  clearSavedCalibration,
-  loadMaskCatalog,
-  loadSavedCalibration,
-  saveCalibration,
-  type MaskCalibration,
-  type MaskCatalogEntry,
-} from "./maskLoader";
+import { loadMaskCatalog, type MaskCatalogEntry } from "./maskLoader";
 import { HeadSceneRenderer } from "./renderer";
 import { HeadPoseSmoother } from "./smoothing";
 import {
@@ -31,6 +25,7 @@ import {
   FaceTracker,
 } from "./tracker";
 import type {
+  AutoFitInfo,
   CameraLightSample,
   DebugFlags,
   EngineErrorInfo,
@@ -48,16 +43,6 @@ const FPS_WINDOW_SIZE = 30;
 const TELEMETRY_INTERVAL_MS = 180;
 const BRIGHTNESS_INTERVAL_MS = 300;
 const LOW_LIGHT_THRESHOLD = 55;
-
-const DEFAULT_CALIBRATION: MaskCalibration = {
-  scale: 1,
-  offsetX: 0,
-  offsetY: 0,
-  offsetZ: 0,
-  rotXDeg: 0,
-  rotYDeg: 0,
-  rotZDeg: 0,
-};
 
 const DEFAULT_DEBUG: DebugFlags = {
   mirror: true,
@@ -106,6 +91,7 @@ export class MirrorEngine {
 
   private readonly tracker = new FaceTracker();
   private readonly smoother = new HeadPoseSmoother({ strength: 0.5 });
+  private readonly autoFitter = new FaceAutoFitter(0.14);
   private renderer3d: HeadSceneRenderer | null = null;
 
   private stream: MediaStream | null = null;
@@ -118,8 +104,7 @@ export class MirrorEngine {
   private trackingDelegate: TrackingDelegate = null;
   private maskStatus: MaskLoadStatus = "idle";
   private activeMask: MaskCatalogEntry | null = null;
-  private calibration: MaskCalibration = { ...DEFAULT_CALIBRATION };
-  private smoothingStrength = 0.5;
+  private autoFitInfo: AutoFitInfo | null = null;
   private faceDetected = false;
   private poseHolding = false;
   private poseOpacity = 0;
@@ -192,6 +177,8 @@ export class MirrorEngine {
       this.syncCanvasSize();
       this.resetMetrics();
       this.smoother.reset();
+      this.autoFitter.reset();
+      this.autoFitInfo = null;
 
       if (!this.webglSupport) {
         this.error = createWebglUnavailableError();
@@ -217,12 +204,14 @@ export class MirrorEngine {
     this.releaseStream();
     this.tracker.resetFrameCache();
     this.smoother.reset();
+    this.autoFitter.reset();
     this.clearCanvas();
     this.resetMetrics();
     this.faceDetected = false;
     this.poseHolding = false;
     this.poseOpacity = 0;
     this.headPose = null;
+    this.autoFitInfo = null;
     this.jawOpen = 0;
     this.error = null;
     this.status = "idle";
@@ -236,38 +225,6 @@ export class MirrorEngine {
     if (key === "autoLight") {
       this.renderer3d?.applyLighting(value ? this.lightState : null);
     }
-    this.emitTelemetry(true);
-  }
-
-  setCalibration(patch: Partial<MaskCalibration>): void {
-    this.calibration = { ...this.calibration, ...patch };
-    this.renderer3d?.applyMaskCalibration(this.calibration);
-    this.emitTelemetry(true);
-  }
-
-  saveCurrentCalibration(): boolean {
-    if (!this.activeMask) return false;
-    return saveCalibration(this.activeMask.id, this.calibration);
-  }
-
-  resetCalibration(): void {
-    if (this.activeMask) {
-      clearSavedCalibration(this.activeMask.id);
-      this.calibration = { ...this.activeMask.calibration };
-    } else {
-      this.calibration = { ...DEFAULT_CALIBRATION };
-    }
-    this.smoothingStrength = 0.5;
-    this.smoother.setStrength(this.smoothingStrength);
-    this.renderer3d?.applyMaskCalibration(this.calibration);
-    this.emitTelemetry(true);
-  }
-
-  setSmoothingStrength(strength: number): void {
-    const clamped = clamp(strength, 0, 1);
-    if (this.smoothingStrength === clamped) return;
-    this.smoothingStrength = clamped;
-    this.smoother.setStrength(clamped);
     this.emitTelemetry(true);
   }
 
@@ -290,11 +247,9 @@ export class MirrorEngine {
       const catalog = await loadMaskCatalog();
       if (this.disposed || token !== this.startToken) return;
       const first = catalog[0];
-      const saved = loadSavedCalibration(first.id);
       this.activeMask = first;
-      this.calibration = saved ? { ...saved } : { ...first.calibration };
 
-      await this.renderer3d.setMask(first, this.calibration);
+      await this.renderer3d.setMask(first);
       if (this.disposed || token !== this.startToken) return;
       this.maskStatus = "ready";
       this.emitTelemetry(true);
@@ -380,12 +335,14 @@ export class MirrorEngine {
     this.releaseStream();
     this.tracker.resetFrameCache();
     this.smoother.reset();
+    this.autoFitter.reset();
     this.clearCanvas();
     this.resetMetrics();
     this.faceDetected = false;
     this.poseHolding = false;
     this.poseOpacity = 0;
     this.headPose = null;
+    this.autoFitInfo = null;
     this.jawOpen = 0;
     this.setError(createCameraEndedError());
   };
@@ -466,9 +423,27 @@ export class MirrorEngine {
       const smoothed = this.smoother.update(decomposed?.sample ?? null, now);
       this.poseHolding = smoothed.isHolding;
       this.poseOpacity = smoothed.opacity;
+
       if (!smoothed.pose) {
         this.headPose = null;
         this.jawOpen = 0;
+        // Reset baseline ukuran wajah saat orang keluar agar pengguna berikutnya langsung diukur ulang.
+        this.autoFitter.reset();
+        this.autoFitInfo = null;
+      } else if (this.renderer3d && this.activeMask) {
+        const fit = this.autoFitter.update(
+          landmarks,
+          decomposed?.sample ?? null,
+          decomposed?.angles ?? null,
+          this.renderer3d.aspect,
+          this.activeMask.fit,
+        );
+        this.renderer3d.applyAutoFit(fit);
+        this.autoFitInfo = {
+          faceWidthCm: fit.userFaceWidthCm,
+          faceHeightCm: fit.userFaceHeightCm,
+          locked: fit.locked,
+        };
       }
 
       if (this.renderer3d) {
@@ -552,8 +527,7 @@ export class MirrorEngine {
       trackingDelegate: this.trackingDelegate,
       maskStatus: this.maskStatus,
       activeMask: this.activeMask,
-      calibration: this.calibration,
-      smoothingStrength: this.smoothingStrength,
+      autoFit: this.autoFitInfo,
       faceDetected: this.faceDetected,
       poseHolding: this.poseHolding,
       poseOpacity: Number(this.poseOpacity.toFixed(2)),

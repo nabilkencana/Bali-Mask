@@ -1,14 +1,16 @@
 import * as THREE from "three";
-import { loadMaskAsset, type MaskAssetHandle, type MaskCalibration, type MaskCatalogEntry } from "./maskLoader";
+import type { AutoFitResult } from "./autoFit";
+import { loadMaskAsset, type MaskAssetHandle, type MaskCatalogEntry } from "./maskLoader";
 import type { PoseSample } from "./smoothing";
 import type { CameraLightSample, DebugFlags, HeadPoseAngles } from "./types";
 
 // MediaPipe Canonical Face Model memakai kamera virtual dengan FOV vertikal 63 derajat (satuan cm).
 const MEDIAPIPE_VERTICAL_FOV_DEG = 63;
 
-const OCCLUDER_SKULL_SCALE = new THREE.Vector3(7.9, 10.6, 9.6);
-const OCCLUDER_SKULL_POS = new THREE.Vector3(0, 2.0, -3.4);
-const OCCLUDER_NECK_POS = new THREE.Vector3(0, -11.5, -4.8);
+// Proporsi occluder kepala dirampingkan agar topeng bisa menempel rapat sesuai ukuran wajah asli.
+const OCCLUDER_SKULL_SCALE = new THREE.Vector3(6.8, 9.4, 8.2);
+const OCCLUDER_SKULL_POS = new THREE.Vector3(0, 1.4, -3.5);
+const OCCLUDER_NECK_POS = new THREE.Vector3(0, -11.0, -4.8);
 
 export class HeadSceneRenderer {
   readonly domElement: HTMLCanvasElement;
@@ -59,7 +61,7 @@ export class HeadSceneRenderer {
     this.camera = new THREE.PerspectiveCamera(MEDIAPIPE_VERTICAL_FOV_DEG, safeW / safeH, 1, 2000);
     this.camera.position.set(0, 0, 0);
 
-    // Pencahayaan PBR ringan yang dapat menyesuaikan warna dan kecerahan frame kamera.
+    // Pencahayaan PBR ringan yang menyesuaikan warna dan kecerahan frame kamera.
     this.hemiLight = new THREE.HemisphereLight(0xf3f6fa, 0x3b3532, 1.3);
     this.scene.add(this.hemiLight);
     this.keyLight = new THREE.DirectionalLight(0xffffff, 1.45);
@@ -103,7 +105,7 @@ export class HeadSceneRenderer {
     skullDepthMesh.renderOrder = -10;
     this.headAnchor.add(skullDepthMesh);
 
-    const neckGeo = new THREE.CylinderGeometry(4.8, 5.6, 12, 20);
+    const neckGeo = new THREE.CylinderGeometry(4.5, 5.4, 12, 20);
     const neckDepthMesh = new THREE.Mesh(neckGeo, occluderDepthMat);
     neckDepthMesh.position.copy(OCCLUDER_NECK_POS);
     neckDepthMesh.renderOrder = -10;
@@ -149,7 +151,7 @@ export class HeadSceneRenderer {
 
     // Benda uji kedalaman di belakang kepala untuk membuktikan occluder menyembunyikan objek belakang.
     this.depthArcGroup = new THREE.Group();
-    const arcGeo = new THREE.TorusGeometry(10.2, 0.55, 12, 48, Math.PI * 1.2);
+    const arcGeo = new THREE.TorusGeometry(9.4, 0.52, 12, 48, Math.PI * 1.2);
     const arcMat = new THREE.MeshBasicMaterial({
       color: 0xd4a64a,
       depthTest: true,
@@ -158,7 +160,7 @@ export class HeadSceneRenderer {
     const arcMesh = new THREE.Mesh(arcGeo, arcMat);
     arcMesh.rotation.x = -Math.PI / 2;
     arcMesh.rotation.z = -Math.PI * 0.1;
-    arcMesh.position.set(0, 2.2, OCCLUDER_SKULL_POS.z);
+    arcMesh.position.set(0, 1.6, OCCLUDER_SKULL_POS.z);
     arcMesh.renderOrder = 4;
 
     const backBeadGeo = new THREE.SphereGeometry(1.15, 16, 12);
@@ -168,7 +170,7 @@ export class HeadSceneRenderer {
       depthWrite: false,
     });
     const backBead = new THREE.Mesh(backBeadGeo, backBeadMat);
-    backBead.position.set(0, 2.2, OCCLUDER_SKULL_POS.z - OCCLUDER_SKULL_SCALE.z - 0.8);
+    backBead.position.set(0, 1.6, OCCLUDER_SKULL_POS.z - OCCLUDER_SKULL_SCALE.z - 0.8);
     backBead.renderOrder = 4;
 
     this.depthArcGroup.add(arcMesh, backBead);
@@ -176,7 +178,11 @@ export class HeadSceneRenderer {
     this.headAnchor.add(this.depthArcGroup);
   }
 
-  async setMask(entry: MaskCatalogEntry, calibration: MaskCalibration): Promise<void> {
+  get aspect(): number {
+    return this.camera.aspect;
+  }
+
+  async setMask(entry: MaskCatalogEntry): Promise<void> {
     const token = ++this.maskLoadToken;
     const handle = await loadMaskAsset(entry);
 
@@ -191,13 +197,12 @@ export class HeadSceneRenderer {
     }
 
     this.activeMask = handle;
-    handle.applyCalibration(calibration);
     handle.setOpacity(this.showMask ? this.activeMaskOpacity : 0);
     this.maskContainer.add(handle.group);
   }
 
-  applyMaskCalibration(cal: MaskCalibration): void {
-    this.activeMask?.applyCalibration(cal);
+  applyAutoFit(fit: AutoFitResult): void {
+    this.activeMask?.applyAutoFit(fit);
   }
 
   applyLighting(light: CameraLightSample | null): void {
