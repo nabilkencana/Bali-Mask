@@ -1,0 +1,25 @@
+{
+  "masks": [
+    {
+      "id": "topeng-rama",
+      "name": "Topeng Rama",
+      "url": "/masks/topeng_rama.glb",
+      "sourceUrl": "https://sketchfab.com/3d-models/topeng-rama-0b218e78e88b4bf3a8ea19342198c632",
+      "credit": "nusaheritage.id",
+      "license": "CC-BY 4.0",
+      "hasEyeHoles": false,
+      "hasSeparateJaw": false,
+      "sacredStatus": "belum diverifikasi",
+      "baseHeightCm": 21.0,
+      "calibration": {
+        "scale": 1.13,
+        "offsetX": 0.0,
+        "offsetY": 0.4,
+        "offsetZ": 5.6,
+        "rotXDeg": 0,
+        "rotYDeg": 4,
+        "rotZDeg": 0
+      }
+    }
+  ]
+}
