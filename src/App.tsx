@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { DebugPanel } from "./components/DebugPanel";
 import { MirrorEngine } from "./engine/loop";
-import type { EngineTelemetry } from "./engine/types";
+import type { DebugFlags, EngineTelemetry } from "./engine/types";
 
 const INITIAL_TELEMETRY: EngineTelemetry = {
   status: "idle",
+  trackingStatus: "idle",
+  trackingDelegate: null,
+  faceDetected: false,
+  headPose: null,
   fps: null,
   frameTimeMs: null,
   videoWidth: 0,
@@ -12,7 +16,13 @@ const INITIAL_TELEMETRY: EngineTelemetry = {
   brightness: null,
   isLowLight: false,
   webglSupport: null,
-  mirror: true,
+  debug: {
+    mirror: true,
+    showAxes: true,
+    showWireframe: true,
+    showOccluder: false,
+    showDepthArc: true,
+  },
   error: null,
 };
 
@@ -32,7 +42,6 @@ export function App() {
     const engine = new MirrorEngine({
       canvas,
       video,
-      initialMirror: true,
       onTelemetry: setTelemetry,
     });
     engineRef.current = engine;
@@ -51,13 +60,27 @@ export function App() {
     engineRef.current?.stop();
   };
 
-  const handleToggleMirror = (enabled: boolean) => {
-    engineRef.current?.setMirror(enabled);
+  const handleToggleDebug = <K extends keyof DebugFlags>(key: K, value: DebugFlags[K]) => {
+    engineRef.current?.setDebugFlag(key, value);
   };
 
   const isRunning = telemetry.status === "running";
   const isStarting = telemetry.status === "starting";
   const hasAspect = telemetry.videoWidth > 0 && telemetry.videoHeight > 0;
+
+  let statusBanner: { tone: "warning" | "info"; text: string } | null = null;
+  if (isRunning && !telemetry.error) {
+    if (telemetry.trackingStatus === "loading") {
+      statusBanner = { tone: "info", text: "Memuat model pelacakan wajah lokal dari perangkat..." };
+    } else if (telemetry.trackingStatus === "ready" && !telemetry.faceDetected) {
+      statusBanner = { tone: "warning", text: "Wajah tidak terdeteksi. Posisikan wajah menghadap kamera." };
+    } else if (telemetry.isLowLight) {
+      statusBanner = {
+        tone: "warning",
+        text: "Cahaya ruangan terasa kurang. Tambahkan cahaya dari depan agar pelacakan kepala lebih stabil.",
+      };
+    }
+  }
 
   return (
     <div className="min-h-screen bg-[var(--surface-canvas)] text-[var(--text-primary)]">
@@ -67,7 +90,7 @@ export function App() {
             <h1 className="text-lg font-semibold tracking-tight text-[var(--text-primary)]">
               Cermin Gaya Rambut
             </h1>
-            <span className="text-xs text-[var(--text-secondary)]">Fase 0: Uji Kamera</span>
+            <span className="text-xs text-[var(--text-secondary)]">Fase 1: Pelacakan Kepala &amp; Occluder</span>
           </div>
           <p className="text-xs text-[var(--text-secondary)]">
             Video diproses lokal di browser, tidak disimpan dan tidak dikirim ke server.
@@ -76,14 +99,14 @@ export function App() {
       </header>
 
       <main className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-4 sm:px-6 sm:py-6 lg:flex-row lg:items-start">
-        <section aria-label="Area preview kamera" className="min-w-0 flex-1">
+        <section aria-label="Area preview kamera dan pelacakan kepala" className="min-w-0 flex-1">
           <div
             className="relative w-full overflow-hidden border border-[var(--border-subtle)] bg-black"
             style={{
               aspectRatio: hasAspect ? `${telemetry.videoWidth} / ${telemetry.videoHeight}` : "16 / 9",
             }}
           >
-            {/* Elemen video tetap ada di DOM tanpa ditampilkan langsung agar Safari memutar stream dengan stabil. */}
+            {/* Elemen video tetap ada di DOM agar Safari memutar stream kamera dengan stabil. */}
             <video
               ref={videoRef}
               playsInline
@@ -97,7 +120,7 @@ export function App() {
               ref={canvasRef}
               width={1280}
               height={720}
-              aria-label="Preview cermin kamera langsung"
+              aria-label="Preview cermin kamera dengan overlay pelacakan kepala"
               className={`block h-full w-full object-contain ${isRunning ? "opacity-100" : "opacity-0"}`}
             />
 
@@ -106,8 +129,8 @@ export function App() {
                 <div className="max-w-md">
                   <p className="text-base font-medium text-[var(--text-primary)]">Kamera belum dinyalakan</p>
                   <p className="mt-1 text-sm leading-relaxed text-[var(--text-secondary)]">
-                    Tahap ini memverifikasi izin kamera, cermin horizontal, FPS, dan dukungan WebGL sebelum
-                    memasang pelacakan wajah.
+                    Tahap ini memverifikasi matriks kepala MediaPipe, proyeksi kamera 63 derajat, wireframe wajah, dan
+                    head occluder sebelum memasang model rambut 3D.
                   </p>
                 </div>
                 <button
@@ -160,19 +183,23 @@ export function App() {
             {isRunning && telemetry.error && (
               <div
                 role="alert"
-                className="border-t border-[var(--danger)] bg-[var(--danger-bg)] px-4 py-2 text-xs text-[var(--danger)] absolute inset-x-0 bottom-0"
+                className="absolute inset-x-0 bottom-0 border-t border-[var(--danger)] bg-[var(--danger-bg)] px-4 py-2 text-xs text-[var(--danger)]"
               >
                 {telemetry.error.title}: {telemetry.error.hint}
               </div>
             )}
 
-            {isRunning && !telemetry.error && telemetry.isLowLight && (
+            {statusBanner && (
               <div
                 role="status"
                 aria-live="polite"
-                className="absolute inset-x-0 bottom-0 border-t border-[var(--warning)] bg-[var(--surface-panel)] px-4 py-2 text-xs text-[var(--warning)]"
+                className={`absolute inset-x-0 bottom-0 border-t bg-[var(--surface-panel)] px-4 py-2 text-xs ${
+                  statusBanner.tone === "warning"
+                    ? "border-[var(--warning)] text-[var(--warning)]"
+                    : "border-[var(--border-subtle)] text-[var(--text-primary)]"
+                }`}
               >
-                Cahaya ruangan terasa kurang. Tambahkan pencahayaan dari depan agar pelacakan wajah di Fase 1 lebih stabil.
+                {statusBanner.text}
               </div>
             )}
           </div>
@@ -210,12 +237,12 @@ export function App() {
             </div>
 
             <p className="tabular-nums text-xs text-[var(--text-secondary)]">
-              {isRunning && telemetry.fps !== null ? `${telemetry.fps} FPS` : "Siap untuk uji kamera"}
+              {isRunning && telemetry.fps !== null ? `${telemetry.fps} FPS` : "Siap untuk uji pelacakan"}
             </p>
           </div>
         </section>
 
-        {debugOpen && <DebugPanel telemetry={telemetry} onToggleMirror={handleToggleMirror} />}
+        {debugOpen && <DebugPanel telemetry={telemetry} onToggleDebug={handleToggleDebug} />}
       </main>
     </div>
   );
