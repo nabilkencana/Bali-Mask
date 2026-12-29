@@ -24,6 +24,7 @@ export class FaceTracker {
   private lastVideoTime = -1;
   private lastTimestampMs = -1;
   private lastResult: FaceLandmarkerResult | null = null;
+  private lastFrameWasNew = false;
 
   get activeDelegate(): TrackingDelegate {
     return this.delegate;
@@ -31,6 +32,10 @@ export class FaceTracker {
 
   get isReady(): boolean {
     return this.landmarker !== null;
+  }
+
+  get wasLastFrameNew(): boolean {
+    return this.lastFrameWasNew;
   }
 
   async init(): Promise<TrackingDelegate> {
@@ -74,6 +79,7 @@ export class FaceTracker {
 
     // Lewati inferensi ulang bila frame webcam belum berubah (misal layar 120 Hz, kamera 30 FPS).
     if (video.currentTime === this.lastVideoTime) {
+      this.lastFrameWasNew = false;
       return this.lastResult;
     }
 
@@ -81,6 +87,7 @@ export class FaceTracker {
     const timestamp = nowMs > this.lastTimestampMs ? nowMs : this.lastTimestampMs + 1;
     this.lastVideoTime = video.currentTime;
     this.lastTimestampMs = timestamp;
+    this.lastFrameWasNew = true;
 
     this.lastResult = this.landmarker.detectForVideo(video, timestamp);
     return this.lastResult;
@@ -89,6 +96,7 @@ export class FaceTracker {
   resetFrameCache(): void {
     this.lastVideoTime = -1;
     this.lastResult = null;
+    this.lastFrameWasNew = false;
   }
 
   dispose(): void {

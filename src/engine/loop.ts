@@ -90,7 +90,7 @@ export class MirrorEngine {
   private readonly webglSupport: WebglSupport;
 
   private readonly tracker = new FaceTracker();
-  private readonly smoother = new HeadPoseSmoother({ strength: 0.5 });
+  private readonly smoother = new HeadPoseSmoother({ strength: 0.12 });
   private readonly autoFitter = new FaceAutoFitter(0.14);
   private renderer3d: HeadSceneRenderer | null = null;
 
@@ -447,8 +447,10 @@ export class MirrorEngine {
       let landmarks: NormalizedLandmark[] | null = null;
       let matrixData: number[] | null = null;
 
+      let isNewFrame = false;
       if (this.trackingStatus === "ready") {
         const result = this.tracker.detect(this.video, now);
+        isNewFrame = this.tracker.wasLastFrameNew;
         landmarks = result?.faceLandmarks?.[0] ?? null;
         matrixData = result?.facialTransformationMatrixes?.[0]?.data ?? null;
         this.jawOpen = extractJawOpen(result);
@@ -460,7 +462,7 @@ export class MirrorEngine {
         this.headPose = decomposed.angles;
       }
 
-      const smoothed = this.smoother.update(decomposed?.sample ?? null, now);
+      const smoothed = this.smoother.update(decomposed?.sample ?? null, now, isNewFrame);
       this.poseHolding = smoothed.isHolding;
       this.poseOpacity = smoothed.opacity;
 

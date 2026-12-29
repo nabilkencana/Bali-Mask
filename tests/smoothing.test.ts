@@ -63,3 +63,28 @@ test("HeadPoseSmoother snaps cleanly to new position after full fade-out", () =>
   assert.equal(reacquired.pose.position.x, 12);
   assert.equal(reacquired.pose.position.z, -45);
 });
+
+test("HeadPoseSmoother tracks rapid head motion with minimal lag", () => {
+  const smoother = new HeadPoseSmoother({ strength: 0.12 });
+  smoother.update(makePose(0, 0, -42), 0);
+  smoother.update(makePose(0, 0, -42), 33);
+
+  // Gerak cepat 3 cm per frame kamera (30 FPS) dan putar yaw sekitar 15 derajat.
+  const targetYaw = (15 * Math.PI) / 180;
+  const targetQ = { x: 0, y: Math.sin(targetYaw / 2), z: 0, w: Math.cos(targetYaw / 2) };
+  const moved = smoother.update(makePose(3, 0, -42, targetQ), 66, true);
+  assert.ok(moved.pose !== null);
+  assert.ok(moved.pose.position.x > 2.4, `Expected snappy x > 2.4 cm, got ${moved.pose.position.x}`);
+  const movedYawDeg = (2 * Math.atan2(moved.pose.quaternion.y, moved.pose.quaternion.w) * 180) / Math.PI;
+  assert.ok(movedYawDeg > 12.5, `Expected snappy yaw > 12.5 deg, got ${movedYawDeg}`);
+});
+
+test("HeadPoseSmoother skips re-filtering duplicate webcam frames", () => {
+  const smoother = new HeadPoseSmoother({ strength: 0.12 });
+  smoother.update(makePose(0, 0, -42), 0, true);
+  const firstStep = smoother.update(makePose(2.5, 0, -42), 33, true);
+  const duplicate = smoother.update(makePose(2.5, 0, -42), 50, false);
+  assert.ok(firstStep.pose !== null && duplicate.pose !== null);
+  assert.equal(duplicate.pose.position.x, firstStep.pose.position.x);
+  assert.equal(duplicate.pose.quaternion.y, firstStep.pose.quaternion.y);
+});

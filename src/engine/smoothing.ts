@@ -142,38 +142,47 @@ export class HeadPoseSmoother {
   private readonly fadeDurationMs: number;
   private readonly fadeInDurationMs: number;
 
-  private readonly posFilters = [new OneEuroFilter(), new OneEuroFilter(), new OneEuroFilter()];
-  private readonly scaleFilters = [new OneEuroFilter(), new OneEuroFilter(), new OneEuroFilter()];
-  private readonly angSpeedFilter = new OneEuroFilter(1.2, 0.04, 1.0);
+  private readonly posFilters = [
+    new OneEuroFilter(4.1, 0.9, 8.0),
+    new OneEuroFilter(4.1, 0.9, 8.0),
+    new OneEuroFilter(4.1, 0.9, 8.0),
+  ];
+  private readonly scaleFilters = [
+    new OneEuroFilter(2.5, 0.35, 6.0),
+    new OneEuroFilter(2.5, 0.35, 6.0),
+    new OneEuroFilter(2.5, 0.35, 6.0),
+  ];
+  private readonly angSpeedFilter = new OneEuroFilter(10.0, 0.0, 12.0);
 
-  private rotMinCutoff = 1.2;
-  private rotBeta = 0.04;
+  private rotMinCutoff = 4.3;
+  private rotBeta = 7.2;
 
   private lastTimestampMs: number | null = null;
+  private lastSampleMs: number | null = null;
   private lastSeenMs: number | null = null;
   private lastPose: PoseSample | null = null;
   private opacity = 0;
 
   constructor(options: HeadPoseSmootherOptions = {}) {
-    this.holdDurationMs = options.holdDurationMs ?? 260;
-    this.fadeDurationMs = options.fadeDurationMs ?? 380;
-    this.fadeInDurationMs = options.fadeInDurationMs ?? 180;
-    this.setStrength(options.strength ?? 0.55);
+    this.holdDurationMs = options.holdDurationMs ?? 240;
+    this.fadeDurationMs = options.fadeDurationMs ?? 360;
+    this.fadeInDurationMs = options.fadeInDurationMs ?? 110;
+    this.setStrength(options.strength ?? 0.12);
   }
 
-  // strength 0 = paling responsif, 1 = paling halus.
+  // strength 0 = respons tercepat (minim delay), 1 = paling halus (untuk kamera penuh noise).
+  // Nilai beta disetel ke satuan asli pose: cm untuk posisi dan radian untuk rotasi.
   setStrength(strength: number): void {
     const s = Math.min(1, Math.max(0, strength));
-    const minCutoff = 2.6 - s * 2.0;
-    const beta = 0.12 - s * 0.09;
-    const posMinCutoff = 2.4 - s * 1.8;
-    const posBeta = 0.09 - s * 0.065;
+    const rotMinCutoff = 4.8 - s * 3.8;
+    const rotBeta = 8.0 - s * 6.5;
+    const posMinCutoff = 4.5 - s * 3.5;
+    const posBeta = 1.0 - s * 0.8;
 
     for (const f of this.posFilters) f.setParams(posMinCutoff, posBeta);
-    for (const f of this.scaleFilters) f.setParams(Math.max(0.4, posMinCutoff * 0.7), posBeta * 0.5);
-    this.rotMinCutoff = minCutoff;
-    this.rotBeta = beta;
-    this.angSpeedFilter.setParams(minCutoff, beta);
+    for (const f of this.scaleFilters) f.setParams(Math.max(0.6, posMinCutoff * 0.55), posBeta * 0.35);
+    this.rotMinCutoff = rotMinCutoff;
+    this.rotBeta = rotBeta;
   }
 
   reset(): void {
@@ -181,12 +190,13 @@ export class HeadPoseSmoother {
     for (const f of this.scaleFilters) f.reset();
     this.angSpeedFilter.reset();
     this.lastTimestampMs = null;
+    this.lastSampleMs = null;
     this.lastSeenMs = null;
     this.lastPose = null;
     this.opacity = 0;
   }
 
-  update(rawPose: PoseSample | null, nowMs: number): SmoothedPoseOutput {
+  update(rawPose: PoseSample | null, nowMs: number, isNewSample = true): SmoothedPoseOutput {
     const rawDtSec = this.lastTimestampMs === null ? 1 / 60 : (nowMs - this.lastTimestampMs) / 1000;
     const dtSec = Math.min(0.1, Math.max(0.001, rawDtSec));
     this.lastTimestampMs = nowMs;
@@ -206,12 +216,13 @@ export class HeadPoseSmoother {
       this.opacity = Math.max(0, 1 - fadeProgress);
       if (this.opacity <= 0) {
         this.lastPose = null;
+        this.lastSampleMs = null;
         return { pose: null, opacity: 0, isHolding: false };
       }
       return { pose: this.lastPose, opacity: this.opacity, isHolding: true };
     }
 
-    // Jika sempat memudar habis, langsung lompat ke pose baru supaya rambut tidak terbang dari posisi lama.
+    // Jika sempat memudar habis, langsung lompat ke pose baru supaya topeng tidak terbang dari posisi lama.
     if (this.lastPose === null || this.opacity <= 0.01) {
       const snapped = clonePose(rawPose);
       for (const f of this.posFilters) f.reset();
@@ -224,29 +235,41 @@ export class HeadPoseSmoother {
       this.scaleFilters[1].filter(snapped.scale.y, dtSec);
       this.scaleFilters[2].filter(snapped.scale.z, dtSec);
       this.lastPose = snapped;
+      this.lastSampleMs = nowMs;
       this.lastSeenMs = nowMs;
       this.opacity = Math.min(1, (dtSec * 1000) / Math.max(1, this.fadeInDurationMs));
       return { pose: this.lastPose, opacity: this.opacity, isHolding: false };
     }
 
+    // Jangan memfilter ulang frame webcam yang sama (misal layar 60 Hz, kamera 30 FPS) agar kecepatan kepala tidak anjlok.
+    if (!isNewSample) {
+      this.lastSeenMs = nowMs;
+      this.opacity = Math.min(1, this.opacity + (dtSec * 1000) / Math.max(1, this.fadeInDurationMs));
+      return { pose: this.lastPose, opacity: this.opacity, isHolding: false };
+    }
+
+    const rawSampleDtSec = this.lastSampleMs === null ? dtSec : (nowMs - this.lastSampleMs) / 1000;
+    const sampleDtSec = Math.min(0.1, Math.max(0.001, rawSampleDtSec));
+    this.lastSampleMs = nowMs;
+
     const pos = {
-      x: this.posFilters[0].filter(rawPose.position.x, dtSec),
-      y: this.posFilters[1].filter(rawPose.position.y, dtSec),
-      z: this.posFilters[2].filter(rawPose.position.z, dtSec),
+      x: this.posFilters[0].filter(rawPose.position.x, sampleDtSec),
+      y: this.posFilters[1].filter(rawPose.position.y, sampleDtSec),
+      z: this.posFilters[2].filter(rawPose.position.z, sampleDtSec),
     };
     const scale = {
-      x: this.scaleFilters[0].filter(rawPose.scale.x, dtSec),
-      y: this.scaleFilters[1].filter(rawPose.scale.y, dtSec),
-      z: this.scaleFilters[2].filter(rawPose.scale.z, dtSec),
+      x: this.scaleFilters[0].filter(rawPose.scale.x, sampleDtSec),
+      y: this.scaleFilters[1].filter(rawPose.scale.y, sampleDtSec),
+      z: this.scaleFilters[2].filter(rawPose.scale.z, sampleDtSec),
     };
 
     const incomingQ = normalizeQuat(rawPose.quaternion);
     const cosHalf = Math.min(1, Math.max(-1, Math.abs(dotQuat(this.lastPose.quaternion, incomingQ))));
     const angleRad = 2 * Math.acos(cosHalf);
-    const rawAngSpeed = angleRad / dtSec;
-    const filteredAngSpeed = this.angSpeedFilter.filter(rawAngSpeed, dtSec);
-    const rotCutoff = this.rotMinCutoff + this.rotBeta * Math.abs(filteredAngSpeed);
-    const rotAlpha = smoothingFactor(dtSec, rotCutoff);
+    const rawAngSpeed = angleRad / sampleDtSec;
+    const fastAngSpeed = this.angSpeedFilter.filter(rawAngSpeed, sampleDtSec);
+    const rotCutoff = this.rotMinCutoff + this.rotBeta * Math.max(rawAngSpeed, Math.abs(fastAngSpeed));
+    const rotAlpha = smoothingFactor(sampleDtSec, rotCutoff);
     const quaternion = slerpQuat(this.lastPose.quaternion, incomingQ, rotAlpha);
 
     this.lastPose = { position: pos, quaternion, scale };
