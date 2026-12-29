@@ -3,6 +3,9 @@ import type { TrackingDelegate } from "./types";
 
 const WASM_BASE_PATH = "/wasm";
 const SEGMENTER_MODEL_PATH = "/models/selfie_multiclass_256x256.tflite";
+// Perkecil input ke 256x144 agar MediaPipe tidak meng-upsample output ke 1280x720 (224 ms -> ~34 ms).
+const INPUT_WIDTH = 256;
+const INPUT_HEIGHT = 144;
 
 export interface HairSegmentationFrame {
   version: number;
@@ -20,13 +23,32 @@ export class HairSegmenter {
   private faceSkinIdx = 3;
   private bgIdx = 0;
 
+  private readonly inputCanvas: HTMLCanvasElement;
+  private readonly inputCtx: CanvasRenderingContext2D;
+
   private lastTimestampMs = -1;
   private lastVideoTime = -1;
   private frameCounter = 0;
   private lastFrame: HairSegmentationFrame | null = null;
+  private lastDurationMs: number | null = null;
+
+  constructor() {
+    this.inputCanvas = document.createElement("canvas");
+    this.inputCanvas.width = INPUT_WIDTH;
+    this.inputCanvas.height = INPUT_HEIGHT;
+    const ctx = this.inputCanvas.getContext("2d");
+    if (!ctx) {
+      throw new Error("Gagal membuat kanvas input segmentasi.");
+    }
+    this.inputCtx = ctx;
+  }
 
   get activeDelegate(): TrackingDelegate {
     return this.delegate;
+  }
+
+  get durationMs(): number | null {
+    return this.lastDurationMs;
   }
 
   get isReady(): boolean {
@@ -90,7 +112,9 @@ export class HairSegmenter {
     const timestamp = nowMs > this.lastTimestampMs ? nowMs : this.lastTimestampMs + 1;
     this.lastTimestampMs = timestamp;
 
-    const result = this.segmenter.segmentForVideo(video, timestamp);
+    const t0 = performance.now();
+    this.inputCtx.drawImage(video, 0, 0, INPUT_WIDTH, INPUT_HEIGHT);
+    const result = this.segmenter.segmentForVideo(this.inputCanvas, timestamp);
     try {
       const masks = result.confidenceMasks;
       if (!masks || masks.length === 0) return this.lastFrame;
@@ -125,6 +149,7 @@ export class HairSegmenter {
         this.lastFrame.faceSkin.fill(0);
       }
 
+      this.lastDurationMs = Number((performance.now() - t0).toFixed(1));
       return this.lastFrame;
     } finally {
       if (result.confidenceMasks) {
@@ -138,6 +163,7 @@ export class HairSegmenter {
     this.lastVideoTime = -1;
     this.frameCounter = 0;
     this.lastFrame = null;
+    this.lastDurationMs = null;
   }
 
   dispose(): void {

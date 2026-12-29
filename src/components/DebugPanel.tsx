@@ -105,7 +105,9 @@ export function DebugPanel({
       : TRACKING_LABEL[telemetry.trackingStatus];
   const segText =
     telemetry.segmenterStatus === "ready" && telemetry.segmenterDelegate
-      ? `${TRACKING_LABEL[telemetry.segmenterStatus]} (${telemetry.segmenterDelegate})`
+      ? telemetry.segmenterDurationMs !== null
+        ? `${TRACKING_LABEL[telemetry.segmenterStatus]} (${telemetry.segmenterDelegate}, ${telemetry.segmenterDurationMs} ms)`
+        : `${TRACKING_LABEL[telemetry.segmenterStatus]} (${telemetry.segmenterDelegate})`
       : TRACKING_LABEL[telemetry.segmenterStatus];
   const pose = telemetry.headPose;
   const isCameraRunning = telemetry.status === "running";

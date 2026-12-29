@@ -108,7 +108,7 @@ export class HairRemovalCompositor {
     return this.bgImageData;
   }
 
-  // Gambar tambalan rambut asli ke atas kanvas video mentah sebelum layer rambut 3D dirender.
+  // Hapus rambut asli hanya di luar area dalam wajah/pelipis agar tembok putih tidak menembus fade samping.
   drawRemovalLayer(
     targetCtx: CanvasRenderingContext2D,
     video: HTMLVideoElement,
@@ -123,7 +123,6 @@ export class HairRemovalCompositor {
     const mh = seg.height;
     this.ensureMaskBuffers(mw, mh);
 
-    // Pakai ulang kanvas mask yang sama saat hasil segmentasi belum berubah untuk menjaga 60 FPS.
     const needsRebuild =
       this.lastSegVersion !== seg.version ||
       this.lastHasBg !== this.hasBg ||
@@ -140,12 +139,12 @@ export class HairRemovalCompositor {
       const debug = this.debugImageData!;
       const bgData = this.ensureBgSample(mw, mh);
 
-      // Dilasi separable 1D horizontal lalu vertikal (radius 2) jauh lebih cepat dari loop 5x5 penuh.
+      // Radius 1 pada 256x144 cukup menelan helaian tepi tanpa memakan area pelipis/telinga.
       for (let y = 0; y < mh; y += 1) {
         const row = y * mw;
         for (let x = 0; x < mw; x += 1) {
-          const x0 = Math.max(0, x - 2);
-          const x1 = Math.min(mw - 1, x + 2);
+          const x0 = Math.max(0, x - 1);
+          const x1 = Math.min(mw - 1, x + 1);
           let maxVal = 0;
           for (let xx = x0; xx <= x1; xx += 1) {
             const v = seg.hair[row + xx];
@@ -155,8 +154,8 @@ export class HairRemovalCompositor {
         }
       }
       for (let y = 0; y < mh; y += 1) {
-        const y0 = Math.max(0, y - 2);
-        const y1 = Math.min(mh - 1, y + 2);
+        const y0 = Math.max(0, y - 1);
+        const y1 = Math.min(mh - 1, y + 1);
         for (let x = 0; x < mw; x += 1) {
           let maxVal = 0;
           for (let yy = y0; yy <= y1; yy += 1) {
@@ -167,6 +166,25 @@ export class HairRemovalCompositor {
         }
       }
 
+      // Hitung elips perlindungan bagian dalam kepala/wajah agar area fade & telinga tidak jadi bolong putih.
+      let faceCx = mw * 0.5;
+      let faceCy = mh * 0.45;
+      let faceRx = mw * 0.1;
+      let faceRy = mh * 0.18;
+      let eyebrowY = mh * 0.36;
+      if (landmarks && landmarks.length > 454) {
+        const leftEdge = landmarks[454];
+        const rightEdge = landmarks[234];
+        const topForehead = landmarks[10];
+        const chin = landmarks[152];
+        const brow = landmarks[9];
+        faceCx = 0.5 * (leftEdge.x + rightEdge.x) * mw;
+        faceCy = (0.5 * (topForehead.y + chin.y) + 0.015) * mh;
+        faceRx = Math.max(10, Math.abs(leftEdge.x - rightEdge.x) * 0.48 * mw);
+        faceRy = Math.max(12, Math.abs(chin.y - topForehead.y) * 0.52 * mh);
+        eyebrowY = brow.y * mh;
+      }
+
       let videoPixels: Uint8ClampedArray | null = null;
       if (!bgData) {
         this.bgSampleCanvas.width = mw;
@@ -175,31 +193,6 @@ export class HairRemovalCompositor {
         videoPixels = this.bgSampleCtx.getImageData(0, 0, mw, mh).data;
       }
 
-      let skinR = 165;
-      let skinG = 132;
-      let skinB = 112;
-      if (videoPixels) {
-        let sr = 0;
-        let sg = 0;
-        let sb = 0;
-        let count = 0;
-        for (let i = 0; i < mw * mh; i += 4) {
-          if (seg.faceSkin[i] > 0.72) {
-            const p = i * 4;
-            sr += videoPixels[p];
-            sg += videoPixels[p + 1];
-            sb += videoPixels[p + 2];
-            count += 1;
-          }
-        }
-        if (count > 20) {
-          skinR = sr / count;
-          skinG = sg / count;
-          skinB = sb / count;
-        }
-      }
-
-      const foreheadY = landmarks?.[9] ? landmarks[9].y * mh : mh * 0.42;
       const rowBgR = new Float32Array(mh);
       const rowBgG = new Float32Array(mh);
       const rowBgB = new Float32Array(mh);
@@ -214,7 +207,7 @@ export class HairRemovalCompositor {
           let cnt = 0;
           const row = y * mw;
           for (let x = 0; x < mw; x += 2) {
-            if (seg.background[row + x] > 0.75) {
+            if (seg.background[row + x] > 0.78) {
               const p = (row + x) * 4;
               rSum += videoPixels[p];
               gSum += videoPixels[p + 1];
@@ -238,26 +231,34 @@ export class HairRemovalCompositor {
 
       for (let y = 0; y < mh; y += 1) {
         const row = y * mw;
+        const dy = (y - faceCy) / faceRy;
         for (let x = 0; x < mw; x += 1) {
           const i = row + x;
           const p = i * 4;
           const rawHair = seg.hair[i];
-          const softHair = Math.max(0, Math.min(1, (dilated[i] - 0.14) / 0.56));
-          const faceProtect = seg.faceSkin[i];
-          const alpha = softHair * (1 - faceProtect * 0.7);
+          const softHair = Math.max(0, Math.min(1, (dilated[i] - 0.18) / 0.52));
 
-          if (alpha > 0.02) {
+          // Lindungi wajah, pelipis bagian dalam, dan sekitar telinga agar tidak diganti tembok putih.
+          const dx = (x - faceCx) / faceRx;
+          const ellipDist = Math.hypot(dx, dy);
+          const headProtect =
+            y > eyebrowY - faceRy * 0.25
+              ? Math.max(0, Math.min(1, (1.06 - ellipDist) / 0.22))
+              : 0;
+          const faceProtect = Math.max(seg.faceSkin[i], headProtect);
+          const alpha = softHair * (1 - faceProtect);
+
+          if (alpha > 0.03) {
             if (bgData) {
               patchData[p] = bgData[p];
               patchData[p + 1] = bgData[p + 1];
               patchData[p + 2] = bgData[p + 2];
               patchData[p + 3] = Math.round(alpha * 255);
             } else {
-              const skinMix = y > foreheadY - 6 && faceProtect > 0.08 ? 0.8 : 0.0;
-              patchData[p] = Math.round(rowBgR[y] * (1 - skinMix) + skinR * skinMix);
-              patchData[p + 1] = Math.round(rowBgG[y] * (1 - skinMix) + skinG * skinMix);
-              patchData[p + 2] = Math.round(rowBgB[y] * (1 - skinMix) + skinB * skinMix);
-              patchData[p + 3] = Math.round(alpha * 0.9 * 255);
+              patchData[p] = Math.round(rowBgR[y]);
+              patchData[p + 1] = Math.round(rowBgG[y]);
+              patchData[p + 2] = Math.round(rowBgB[y]);
+              patchData[p + 3] = Math.round(alpha * 0.85 * 255);
             }
           } else {
             patchData[p + 3] = 0;

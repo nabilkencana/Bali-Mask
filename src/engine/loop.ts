@@ -577,6 +577,7 @@ export class MirrorEngine {
       trackingDelegate: this.trackingDelegate,
       segmenterStatus: this.segmenterStatus,
       segmenterDelegate: this.segmenterDelegate,
+      segmenterDurationMs: this.segmenter.durationMs,
       hasBackgroundSnapshot: this.hairRemoval.hasBackground,
       hairStatus: this.hairStatus,
       activeHairId: this.activeHairId,

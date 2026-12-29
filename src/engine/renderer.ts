@@ -18,10 +18,10 @@ const MEDIAPIPE_VERTICAL_FOV_DEG = 63;
 const OCCLUDER_SKULL_SCALE = new THREE.Vector3(7.9, 10.6, 9.6);
 const OCCLUDER_SKULL_POS = new THREE.Vector3(0, 2.0, -3.4);
 const OCCLUDER_NECK_POS = new THREE.Vector3(0, -11.5, -4.8);
-const OCCLUDER_EAR_SCALE = new THREE.Vector3(1.45, 3.3, 2.35);
-const OCCLUDER_EAR_POS_X = 8.05;
-const OCCLUDER_EAR_POS_Y = -0.8;
-const OCCLUDER_EAR_POS_Z = -3.75;
+const OCCLUDER_EAR_SCALE = new THREE.Vector3(1.15, 2.55, 1.95);
+const OCCLUDER_EAR_POS_X = 7.9;
+const OCCLUDER_EAR_POS_Y = -1.75;
+const OCCLUDER_EAR_POS_Z = -3.85;
 
 export class HeadSceneRenderer {
   readonly domElement: HTMLCanvasElement;

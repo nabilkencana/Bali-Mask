@@ -16,6 +16,7 @@ const INITIAL_TELEMETRY: EngineTelemetry = {
   trackingDelegate: null,
   segmenterStatus: "idle",
   segmenterDelegate: null,
+  segmenterDurationMs: null,
   hasBackgroundSnapshot: false,
   hairStatus: "idle",
   activeHairId: HAIR_CATALOG[0].id,

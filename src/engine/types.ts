@@ -50,6 +50,7 @@ export interface EngineTelemetry {
   trackingDelegate: TrackingDelegate;
   segmenterStatus: TrackingStatus;
   segmenterDelegate: TrackingDelegate;
+  segmenterDurationMs: number | null;
   hasBackgroundSnapshot: boolean;
   hairStatus: HairLoadStatus;
   activeHairId: string;
