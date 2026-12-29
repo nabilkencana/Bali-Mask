@@ -193,36 +193,63 @@ export class HairRemovalCompositor {
         videoPixels = this.bgSampleCtx.getImageData(0, 0, mw, mh).data;
       }
 
-      const rowBgR = new Float32Array(mh);
-      const rowBgG = new Float32Array(mh);
-      const rowBgB = new Float32Array(mh);
+      // Interpolasi warna latar kiri-ke-kanan per baris agar sisi jendela terang & dinding gelap tidak tercampur.
+      const leftR = new Float32Array(mh);
+      const leftG = new Float32Array(mh);
+      const leftB = new Float32Array(mh);
+      const leftX = new Float32Array(mh);
+      const rightR = new Float32Array(mh);
+      const rightG = new Float32Array(mh);
+      const rightB = new Float32Array(mh);
+      const rightX = new Float32Array(mh);
       if (!bgData && videoPixels) {
-        let lastR = 170;
-        let lastG = 178;
-        let lastB = 190;
+        let prevLR = 170;
+        let prevLG = 178;
+        let prevLB = 190;
+        let prevRR = 195;
+        let prevRG = 205;
+        let prevRB = 220;
         for (let y = 0; y < mh; y += 1) {
-          let rSum = 0;
-          let gSum = 0;
-          let bSum = 0;
-          let cnt = 0;
           const row = y * mw;
-          for (let x = 0; x < mw; x += 2) {
-            if (seg.background[row + x] > 0.78) {
-              const p = (row + x) * 4;
-              rSum += videoPixels[p];
-              gSum += videoPixels[p + 1];
-              bSum += videoPixels[p + 2];
-              cnt += 1;
+          let lxFound = -1;
+          let rxFound = -1;
+          // Cari piksel background bersih terdekat dari pinggir kiri dan kanan.
+          for (let x = 0; x < mw; x += 1) {
+            if (seg.background[row + x] > 0.85 && dilated[row + x] < 0.08) {
+              lxFound = x;
             }
+            if (lxFound >= 0 && seg.hair[row + x] > 0.2) break;
           }
-          if (cnt > 4) {
-            lastR = rSum / cnt;
-            lastG = gSum / cnt;
-            lastB = bSum / cnt;
+          for (let x = mw - 1; x >= 0; x -= 1) {
+            if (seg.background[row + x] > 0.85 && dilated[row + x] < 0.08) {
+              rxFound = x;
+            }
+            if (rxFound >= 0 && seg.hair[row + x] > 0.2) break;
           }
-          rowBgR[y] = lastR;
-          rowBgG[y] = lastG;
-          rowBgB[y] = lastB;
+          if (lxFound >= 0) {
+            const p = (row + lxFound) * 4;
+            prevLR = videoPixels[p];
+            prevLG = videoPixels[p + 1];
+            prevLB = videoPixels[p + 2];
+            leftX[y] = lxFound;
+          } else {
+            leftX[y] = 0;
+          }
+          if (rxFound >= 0) {
+            const p = (row + rxFound) * 4;
+            prevRR = videoPixels[p];
+            prevRG = videoPixels[p + 1];
+            prevRB = videoPixels[p + 2];
+            rightX[y] = rxFound;
+          } else {
+            rightX[y] = mw - 1;
+          }
+          leftR[y] = prevLR;
+          leftG[y] = prevLG;
+          leftB[y] = prevLB;
+          rightR[y] = prevRR;
+          rightG[y] = prevRG;
+          rightB[y] = prevRB;
         }
       }
 
@@ -232,11 +259,12 @@ export class HairRemovalCompositor {
       for (let y = 0; y < mh; y += 1) {
         const row = y * mw;
         const dy = (y - faceCy) / faceRy;
+        const span = Math.max(1, rightX[y] - leftX[y]);
         for (let x = 0; x < mw; x += 1) {
           const i = row + x;
           const p = i * 4;
           const rawHair = seg.hair[i];
-          const softHair = Math.max(0, Math.min(1, (dilated[i] - 0.18) / 0.52));
+          const softHair = Math.max(0, Math.min(1, (dilated[i] - 0.18) / 0.5));
 
           // Lindungi wajah, pelipis bagian dalam, dan sekitar telinga agar tidak diganti tembok putih.
           const dx = (x - faceCx) / faceRx;
@@ -255,10 +283,11 @@ export class HairRemovalCompositor {
               patchData[p + 2] = bgData[p + 2];
               patchData[p + 3] = Math.round(alpha * 255);
             } else {
-              patchData[p] = Math.round(rowBgR[y]);
-              patchData[p + 1] = Math.round(rowBgG[y]);
-              patchData[p + 2] = Math.round(rowBgB[y]);
-              patchData[p + 3] = Math.round(alpha * 0.85 * 255);
+              const t = Math.max(0, Math.min(1, (x - leftX[y]) / span));
+              patchData[p] = Math.round(leftR[y] * (1 - t) + rightR[y] * t);
+              patchData[p + 1] = Math.round(leftG[y] * (1 - t) + rightG[y] * t);
+              patchData[p + 2] = Math.round(leftB[y] * (1 - t) + rightB[y] * t);
+              patchData[p + 3] = Math.round(alpha * 255);
             }
           } else {
             patchData[p + 3] = 0;
@@ -284,7 +313,11 @@ export class HairRemovalCompositor {
     }
 
     if (applyPatch) {
+      // Blur halus saat komposit menghilangkan tepi kotak bekas mask rambut asli.
+      targetCtx.save();
+      targetCtx.filter = "blur(2.5px)";
       targetCtx.drawImage(this.maskCanvas, 0, 0, width, height);
+      targetCtx.restore();
     }
 
     if (showHairMask) {
