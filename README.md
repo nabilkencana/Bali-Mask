@@ -1,6 +1,6 @@
 # Cermin Topeng Bali (ITC 9.0)
 
-Website edukasi interaktif untuk mencoba dan mengenal topeng Bali secara **real-time** langsung di browser, tanpa instal aplikasi, tanpa marker, dan tanpa mengunggah video kamera ke server. Saat ini repository berada di **Fase 2: `Topeng Rama` 3D (`1,43 MB`, `41.999` tris, CC-BY 4.0 `nusaheritage.id`), kalibrasi tersimpan di `masks.json` + `localStorage`, One Euro smoothing, pencahayaan kamera ringan, dan head occluder**.
+Website edukasi interaktif untuk mencoba dan mengenal topeng Bali secara **real-time** langsung di browser, tanpa instal aplikasi, tanpa marker, dan tanpa mengunggah video kamera ke server. Saat ini repository berada di **Fase 2: `Topeng Rama` 3D (`1,43 MB`, `41.999` tris, CC-BY 4.0 `nusaheritage.id`) dengan Auto-Fit otomatis per wajah (tanpa kalibrasi manual), One Euro smoothing, pencahayaan kamera ringan, dan head occluder**.
 
 *(Catatan: eksperimen prototipe gaya rambut sebelumnya diarsipkan pada branch Git `arsip-rambut`.)*
 
