@@ -75,19 +75,19 @@ export function DebugPanel({ telemetry, onToggleDebug }: DebugPanelProps) {
     <aside
       id="debug-panel"
       aria-label="Panel debug pelacakan kepala"
-      className="w-full shrink-0 border border-[var(--border-subtle)] bg-[var(--surface-panel)] p-4 lg:w-80"
+      className="w-full shrink-0 border border-[var(--border-subtle)] bg-[var(--surface-panel)] p-3.5 lg:w-80"
     >
       <h2 className="text-sm font-semibold text-[var(--text-primary)]">Panel Debug</h2>
-      <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
+      <p className="mt-0.5 text-xs leading-snug text-[var(--text-secondary)]">
         Data dibaca sekitar 4 kali per detik agar tidak mengganggu loop render WebGL.
       </p>
 
-      <dl className="mt-4 divide-y divide-[var(--border-subtle)] text-sm">
-        <div className="flex items-center justify-between gap-3 py-2">
+      <dl className="mt-3 divide-y divide-[var(--border-subtle)] text-xs sm:text-sm">
+        <div className="flex items-center justify-between gap-3 py-1.5">
           <dt className="text-[var(--text-secondary)]">Kamera</dt>
           <dd className="font-medium text-[var(--text-primary)]">{STATUS_LABEL[telemetry.status]}</dd>
         </div>
-        <div className="flex items-center justify-between gap-3 py-2">
+        <div className="flex items-center justify-between gap-3 py-1.5">
           <dt className="text-[var(--text-secondary)]">Pelacak wajah</dt>
           <dd
             className={`text-right font-medium ${
@@ -99,7 +99,7 @@ export function DebugPanel({ telemetry, onToggleDebug }: DebugPanelProps) {
             {delegateText}
           </dd>
         </div>
-        <div className="flex items-center justify-between gap-3 py-2">
+        <div className="flex items-center justify-between gap-3 py-1.5">
           <dt className="text-[var(--text-secondary)]">Wajah</dt>
           <dd
             className={`font-medium ${
@@ -115,29 +115,29 @@ export function DebugPanel({ telemetry, onToggleDebug }: DebugPanelProps) {
               : "-"}
           </dd>
         </div>
-        <div className="flex items-center justify-between gap-3 py-2">
+        <div className="flex items-center justify-between gap-3 py-1.5">
           <dt className="text-[var(--text-secondary)]">Sudut (Y/P/R)</dt>
           <dd className="tabular-nums font-medium text-[var(--text-primary)]">
             {pose ? `${pose.yaw}° / ${pose.pitch}° / ${pose.roll}°` : "-"}
           </dd>
         </div>
-        <div className="flex items-center justify-between gap-3 py-2">
+        <div className="flex items-center justify-between gap-3 py-1.5">
           <dt className="text-[var(--text-secondary)]">FPS</dt>
           <dd className="tabular-nums font-medium text-[var(--text-primary)]">
             {telemetry.fps !== null ? telemetry.fps : "-"}
           </dd>
         </div>
-        <div className="flex items-center justify-between gap-3 py-2">
+        <div className="flex items-center justify-between gap-3 py-1.5">
           <dt className="text-[var(--text-secondary)]">Waktu frame</dt>
           <dd className="tabular-nums font-medium text-[var(--text-primary)]">
             {telemetry.frameTimeMs !== null ? `${telemetry.frameTimeMs} ms` : "-"}
           </dd>
         </div>
-        <div className="flex items-center justify-between gap-3 py-2">
+        <div className="flex items-center justify-between gap-3 py-1.5">
           <dt className="text-[var(--text-secondary)]">Resolusi</dt>
           <dd className="tabular-nums font-medium text-[var(--text-primary)]">{resolution}</dd>
         </div>
-        <div className="flex items-center justify-between gap-3 py-2">
+        <div className="flex items-center justify-between gap-3 py-1.5">
           <dt className="text-[var(--text-secondary)]">Cahaya</dt>
           <dd
             className={`tabular-nums text-right font-medium ${
@@ -147,7 +147,7 @@ export function DebugPanel({ telemetry, onToggleDebug }: DebugPanelProps) {
             {lightStatus}
           </dd>
         </div>
-        <div className="flex items-center justify-between gap-3 py-2">
+        <div className="flex items-center justify-between gap-3 py-1.5">
           <dt className="text-[var(--text-secondary)]">WebGL</dt>
           <dd
             className={`font-medium ${
@@ -159,10 +159,10 @@ export function DebugPanel({ telemetry, onToggleDebug }: DebugPanelProps) {
         </div>
       </dl>
 
-      <fieldset className="mt-4 space-y-2 border-t border-[var(--border-subtle)] pt-4">
+      <fieldset className="mt-3 space-y-1 border-t border-[var(--border-subtle)] pt-3">
         <legend className="sr-only">Kontrol tampilan debug</legend>
         {DEBUG_TOGGLES.map((item) => (
-          <div key={item.key} className="pb-1">
+          <div key={item.key}>
             <label
               htmlFor={`toggle-${item.key}`}
               className="flex min-h-11 items-center justify-between gap-3 text-sm text-[var(--text-primary)]"
@@ -176,7 +176,7 @@ export function DebugPanel({ telemetry, onToggleDebug }: DebugPanelProps) {
                 className="h-5 w-5 shrink-0 accent-[var(--accent)]"
               />
             </label>
-            <p className="text-xs leading-relaxed text-[var(--text-secondary)]">{item.hint}</p>
+            <p className="text-xs leading-snug text-[var(--text-secondary)]">{item.hint}</p>
           </div>
         ))}
       </fieldset>

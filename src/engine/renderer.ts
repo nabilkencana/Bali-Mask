@@ -16,8 +16,7 @@ export class HeadSceneRenderer {
   private readonly headAnchor: THREE.Group;
 
   private readonly axesHelper: THREE.AxesHelper;
-  private readonly occluderSolidMat: THREE.MeshBasicMaterial;
-  private readonly occluderWireGroup: THREE.Group;
+  private readonly occluderDebugGroup: THREE.Group;
   private readonly depthArcGroup: THREE.Group;
 
   private readonly matrixScratch = new THREE.Matrix4();
@@ -67,29 +66,36 @@ export class HeadSceneRenderer {
     this.axesHelper.renderOrder = 10;
     this.headAnchor.add(this.axesHelper);
 
-    // Head occluder default: tidak menggambar warna (colorWrite=false) tapi tetap menulis depth buffer.
-    this.occluderSolidMat = new THREE.MeshBasicMaterial({
-      color: 0x38bdf8,
+    // Occluder depth-only wajib opaque (transparent=false) agar Three.js menggambarnya sebelum objek opaque lain.
+    const occluderDepthMat = new THREE.MeshBasicMaterial({
       colorWrite: false,
       depthWrite: true,
-      transparent: true,
-      opacity: 0.28,
+      transparent: false,
       side: THREE.FrontSide,
     });
 
     const skullGeo = new THREE.SphereGeometry(1, 32, 24);
-    const skullMesh = new THREE.Mesh(skullGeo, this.occluderSolidMat);
-    skullMesh.position.copy(OCCLUDER_SKULL_POS);
-    skullMesh.scale.copy(OCCLUDER_SKULL_SCALE);
-    skullMesh.renderOrder = 0;
-    this.headAnchor.add(skullMesh);
+    const skullDepthMesh = new THREE.Mesh(skullGeo, occluderDepthMat);
+    skullDepthMesh.position.copy(OCCLUDER_SKULL_POS);
+    skullDepthMesh.scale.copy(OCCLUDER_SKULL_SCALE);
+    skullDepthMesh.renderOrder = -10;
+    this.headAnchor.add(skullDepthMesh);
 
     const neckGeo = new THREE.CylinderGeometry(4.8, 5.6, 12, 20);
-    const neckMesh = new THREE.Mesh(neckGeo, this.occluderSolidMat);
-    neckMesh.position.copy(OCCLUDER_NECK_POS);
-    neckMesh.renderOrder = 0;
-    this.headAnchor.add(neckMesh);
+    const neckDepthMesh = new THREE.Mesh(neckGeo, occluderDepthMat);
+    neckDepthMesh.position.copy(OCCLUDER_NECK_POS);
+    neckDepthMesh.renderOrder = -10;
+    this.headAnchor.add(neckDepthMesh);
 
+    // Visual biru transparan terpisah khusus debug supaya depth buffer occluder tetap bekerja di kedua mode.
+    this.occluderDebugGroup = new THREE.Group();
+    const debugFillMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.28,
+      depthWrite: false,
+      side: THREE.FrontSide,
+    });
     const wireMat = new THREE.MeshBasicMaterial({
       color: 0x7dd3fc,
       wireframe: true,
@@ -97,7 +103,13 @@ export class HeadSceneRenderer {
       opacity: 0.42,
       depthWrite: false,
     });
-    this.occluderWireGroup = new THREE.Group();
+    const skullFill = new THREE.Mesh(skullGeo, debugFillMat);
+    skullFill.position.copy(OCCLUDER_SKULL_POS);
+    skullFill.scale.copy(OCCLUDER_SKULL_SCALE);
+    skullFill.renderOrder = 1;
+    const neckFill = new THREE.Mesh(neckGeo, debugFillMat);
+    neckFill.position.copy(OCCLUDER_NECK_POS);
+    neckFill.renderOrder = 1;
     const skullWire = new THREE.Mesh(skullGeo, wireMat);
     skullWire.position.copy(OCCLUDER_SKULL_POS);
     skullWire.scale.copy(OCCLUDER_SKULL_SCALE);
@@ -105,9 +117,9 @@ export class HeadSceneRenderer {
     const neckWire = new THREE.Mesh(neckGeo, wireMat);
     neckWire.position.copy(OCCLUDER_NECK_POS);
     neckWire.renderOrder = 1;
-    this.occluderWireGroup.add(skullWire, neckWire);
-    this.occluderWireGroup.visible = false;
-    this.headAnchor.add(this.occluderWireGroup);
+    this.occluderDebugGroup.add(skullFill, neckFill, skullWire, neckWire);
+    this.occluderDebugGroup.visible = false;
+    this.headAnchor.add(this.occluderDebugGroup);
 
     // Benda uji kedalaman di belakang kepala untuk membuktikan occluder benar-benar menyembunyikan bagian belakang.
     this.depthArcGroup = new THREE.Group();
@@ -149,11 +161,7 @@ export class HeadSceneRenderer {
   setDebugFlags(debug: DebugFlags): void {
     this.axesHelper.visible = debug.showAxes;
     this.depthArcGroup.visible = debug.showDepthArc;
-
-    // Mode debug menampilkan occluder transparan; mode normal tetap menyembunyikan warna tapi menulis depth.
-    this.occluderSolidMat.colorWrite = debug.showOccluder;
-    this.occluderSolidMat.needsUpdate = true;
-    this.occluderWireGroup.visible = debug.showOccluder;
+    this.occluderDebugGroup.visible = debug.showOccluder;
   }
 
   updateAndRender(matrixData: number[] | null): HeadPoseAngles | null {
