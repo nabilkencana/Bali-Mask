@@ -89,6 +89,10 @@ export function App() {
     void engineRef.current?.selectMask(maskId);
   };
 
+  const handlePrevMask = () => {
+    void engineRef.current?.prevMask();
+  };
+
   const handleNextMask = () => {
     void engineRef.current?.nextMask();
   };
@@ -141,7 +145,7 @@ export function App() {
               Cermin Topeng Bali
             </h1>
             <span className="text-xs text-[var(--text-secondary)]">
-              Fase 4: Katalog {telemetry.maskCatalog.length || 5} Topeng &amp; Foto
+              {telemetry.maskCatalog.length || 16} Topeng Bali 3D
             </span>
           </div>
           <p className="text-xs text-[var(--text-secondary)]">
@@ -278,14 +282,24 @@ export function App() {
               )}
 
               {isRunning && telemetry.maskCatalog.length > 1 && (
-                <button
-                  type="button"
-                  onClick={handleNextMask}
-                  disabled={telemetry.maskStatus === "loading"}
-                  className="min-h-11 rounded border border-[var(--accent)] bg-[var(--surface-panel)] px-4 py-2 text-sm font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--surface-control)] disabled:opacity-60"
-                >
-                  Ganti Topeng
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={handlePrevMask}
+                    disabled={telemetry.maskStatus === "loading"}
+                    className="min-h-11 rounded border border-[var(--border-subtle)] bg-[var(--surface-panel)] px-3 py-2 text-sm font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--surface-control)] disabled:opacity-60"
+                  >
+                    Sebelumnya
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleNextMask}
+                    disabled={telemetry.maskStatus === "loading"}
+                    className="min-h-11 rounded border border-[var(--accent)] bg-[var(--surface-panel)] px-4 py-2 text-sm font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--surface-control)] disabled:opacity-60"
+                  >
+                    Ganti Topeng
+                  </button>
+                </>
               )}
 
               {isRunning && (
@@ -310,12 +324,16 @@ export function App() {
             </div>
 
             <p className="tabular-nums text-xs text-[var(--text-secondary)]">
-              {isRunning && telemetry.fps !== null ? `${telemetry.fps} FPS` : "Siap untuk mencoba 5 topeng Bali 3D"}
+              {isRunning && telemetry.fps !== null ? `${telemetry.fps} FPS` : "Siap untuk mencoba 16 topeng Bali 3D"}
             </p>
           </div>
 
           {isRunning && telemetry.maskCatalog.length > 0 && (
-            <div role="group" aria-label="Pilih topeng Bali 3D" className="mt-3 flex flex-wrap gap-2">
+            <div
+              role="group"
+              aria-label="Pilih topeng Bali 3D"
+              className="mt-3 flex gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0"
+            >
               {telemetry.maskCatalog.map((entry, idx) => {
                 const isActive = idx === telemetry.activeMaskIndex;
                 return (
@@ -324,13 +342,13 @@ export function App() {
                     type="button"
                     aria-pressed={isActive}
                     onClick={() => handleSelectMask(entry.id)}
-                    className={`min-h-11 rounded border px-3 py-2 text-xs font-medium transition-colors sm:text-sm ${
+                    className={`min-h-11 shrink-0 rounded border px-3 py-2 text-xs font-medium whitespace-nowrap transition-colors sm:text-sm ${
                       isActive
                         ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]"
                         : "border-[var(--border-subtle)] bg-[var(--surface-panel)] text-[var(--text-primary)] hover:bg-[var(--surface-control)]"
                     }`}
                   >
-                    {entry.name}
+                    {entry.name.replace(/^Topeng\s+/, "")}
                   </button>
                 );
               })}

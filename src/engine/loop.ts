@@ -265,6 +265,12 @@ export class MirrorEngine {
     await this.loadMaskAtIndex(idx, this.startToken);
   }
 
+  async prevMask(): Promise<void> {
+    if (this.disposed || !this.renderer3d || this.maskCatalog.length <= 1) return;
+    const prevIdx = (this.activeMaskIndex - 1 + this.maskCatalog.length) % this.maskCatalog.length;
+    await this.loadMaskAtIndex(prevIdx, this.startToken);
+  }
+
   async nextMask(): Promise<void> {
     if (this.disposed || !this.renderer3d || this.maskCatalog.length <= 1) return;
     const nextIdx = (this.activeMaskIndex + 1) % this.maskCatalog.length;
