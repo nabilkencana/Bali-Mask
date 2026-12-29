@@ -1,4 +1,5 @@
 import type { NormalizedLandmark } from "@mediapipe/tasks-vision";
+import { HAIR_CATALOG } from "../data/hairCatalog";
 import {
   detectWebglSupport,
   isCameraApiAvailable,
@@ -9,17 +10,21 @@ import {
 import {
   createCameraEndedError,
   createCameraUnsupportedError,
+  createHairLoadError,
   createTrackerLoadError,
   createWebglUnavailableError,
   mapCameraError,
 } from "./errors";
+import { DEFAULT_HAIR_CALIBRATION, type HairCalibration } from "./hair/types";
 import { HeadSceneRenderer } from "./renderer";
+import { HeadPoseSmoother } from "./smoothing";
 import { FACE_OVAL_CONNECTIONS, FACE_TESSELATION_CONNECTIONS, FaceTracker } from "./tracker";
 import type {
   DebugFlags,
   EngineErrorInfo,
   EngineStatus,
   EngineTelemetry,
+  HairLoadStatus,
   HeadPoseAngles,
   MirrorEngineOptions,
   TrackingDelegate,
@@ -34,10 +39,11 @@ const LOW_LIGHT_THRESHOLD = 55;
 
 const DEFAULT_DEBUG: DebugFlags = {
   mirror: true,
-  showAxes: true,
-  showWireframe: true,
+  showHair: true,
+  showAxes: false,
+  showWireframe: false,
   showOccluder: false,
-  showDepthArc: true,
+  showDepthArc: false,
 };
 
 function drawLandmarkConnections(
@@ -72,6 +78,7 @@ export class MirrorEngine {
   private readonly webglSupport: WebglSupport;
 
   private readonly tracker = new FaceTracker();
+  private readonly smoother: HeadPoseSmoother;
   private renderer3d: HeadSceneRenderer | null = null;
 
   private stream: MediaStream | null = null;
@@ -82,9 +89,15 @@ export class MirrorEngine {
   private status: EngineStatus = "idle";
   private trackingStatus: TrackingStatus = "idle";
   private trackingDelegate: TrackingDelegate = null;
+  private hairStatus: HairLoadStatus = "idle";
+  private activeHairId: string = HAIR_CATALOG[0].id;
   private faceDetected = false;
+  private poseHolding = false;
+  private hairOpacity = 0;
   private headPose: HeadPoseAngles | null = null;
   private debug: DebugFlags;
+  private calibration: HairCalibration;
+  private smoothingStrength: number;
   private error: EngineErrorInfo | null = null;
 
   private frameDeltas: number[] = [];
@@ -104,6 +117,9 @@ export class MirrorEngine {
     this.ctx = ctx;
     this.video = options.video;
     this.debug = { ...DEFAULT_DEBUG, ...options.initialDebug };
+    this.calibration = { ...DEFAULT_HAIR_CALIBRATION, ...options.initialCalibration };
+    this.smoothingStrength = options.initialSmoothing ?? 0.55;
+    this.smoother = new HeadPoseSmoother({ strength: this.smoothingStrength });
     this.onTelemetry = options.onTelemetry;
 
     this.sampleCanvas = document.createElement("canvas");
@@ -150,11 +166,13 @@ export class MirrorEngine {
 
       this.syncCanvasSize();
       this.resetMetrics();
+      this.smoother.reset();
 
       if (!this.webglSupport) {
         this.error = createWebglUnavailableError();
       } else {
         this.ensureRenderer();
+        void this.loadActiveHair(token);
       }
 
       this.status = "running";
@@ -173,9 +191,12 @@ export class MirrorEngine {
     this.cancelLoop();
     this.releaseStream();
     this.tracker.resetFrameCache();
+    this.smoother.reset();
     this.clearCanvas();
     this.resetMetrics();
     this.faceDetected = false;
+    this.poseHolding = false;
+    this.hairOpacity = 0;
     this.headPose = null;
     this.error = null;
     this.status = "idle";
@@ -189,6 +210,40 @@ export class MirrorEngine {
     this.emitTelemetry(true);
   }
 
+  setCalibration(patch: Partial<HairCalibration>): void {
+    this.calibration = { ...this.calibration, ...patch };
+    this.renderer3d?.setCalibration(this.calibration);
+    this.emitTelemetry(true);
+  }
+
+  resetCalibration(): void {
+    this.calibration = { ...DEFAULT_HAIR_CALIBRATION };
+    this.smoothingStrength = 0.55;
+    this.smoother.setStrength(this.smoothingStrength);
+    this.renderer3d?.setCalibration(this.calibration);
+    this.emitTelemetry(true);
+  }
+
+  setSmoothingStrength(strength: number): void {
+    const clamped = Math.min(1, Math.max(0, strength));
+    if (this.smoothingStrength === clamped) return;
+    this.smoothingStrength = clamped;
+    this.smoother.setStrength(clamped);
+    this.emitTelemetry(true);
+  }
+
+  async selectHair(hairId: string): Promise<void> {
+    if (hairId === this.activeHairId && this.hairStatus === "ready") return;
+    const item = HAIR_CATALOG.find((entry) => entry.id === hairId);
+    if (!item) return;
+    this.activeHairId = item.id;
+    if (this.renderer3d) {
+      await this.loadActiveHair(this.startToken);
+    } else {
+      this.emitTelemetry(true);
+    }
+  }
+
   dispose(): void {
     this.disposed = true;
     this.startToken += 1;
@@ -197,6 +252,25 @@ export class MirrorEngine {
     this.tracker.dispose();
     this.renderer3d?.dispose();
     this.renderer3d = null;
+  }
+
+  private async loadActiveHair(token: number): Promise<void> {
+    if (!this.renderer3d) return;
+    const item = HAIR_CATALOG.find((entry) => entry.id === this.activeHairId) ?? HAIR_CATALOG[0];
+    this.hairStatus = "loading";
+    this.emitTelemetry(true);
+
+    try {
+      await this.renderer3d.setHairAsset(item.asset);
+      if (this.disposed || token !== this.startToken) return;
+      this.hairStatus = "ready";
+      this.emitTelemetry(true);
+    } catch (err) {
+      if (this.disposed || token !== this.startToken) return;
+      this.hairStatus = "error";
+      this.error = createHairLoadError(err);
+      this.emitTelemetry(true);
+    }
   }
 
   private async initTracker(token: number): Promise<void> {
@@ -230,6 +304,7 @@ export class MirrorEngine {
     } else {
       this.renderer3d.resize(this.canvas.width, this.canvas.height);
     }
+    this.renderer3d.setCalibration(this.calibration);
     this.renderer3d.setDebugFlags(this.debug);
   }
 
@@ -238,9 +313,12 @@ export class MirrorEngine {
     this.cancelLoop();
     this.releaseStream();
     this.tracker.resetFrameCache();
+    this.smoother.reset();
     this.clearCanvas();
     this.resetMetrics();
     this.faceDetected = false;
+    this.poseHolding = false;
+    this.hairOpacity = 0;
     this.headPose = null;
     this.setError(createCameraEndedError());
   };
@@ -311,10 +389,22 @@ export class MirrorEngine {
         matrixData = result?.facialTransformationMatrixes?.[0]?.data ?? null;
       }
 
-      this.faceDetected = landmarks !== null && matrixData !== null;
-      this.headPose = this.renderer3d ? this.renderer3d.updateAndRender(matrixData) : null;
+      const decomposed = this.renderer3d && matrixData ? this.renderer3d.decomposeMatrix(matrixData) : null;
+      this.faceDetected = landmarks !== null && decomposed !== null;
+      if (decomposed) {
+        this.headPose = decomposed.angles;
+      }
 
-      // Video, wireframe 2D, dan layer WebGL 3D digambar dalam ruang koordinat mentah lalu di-mirror sekali di akhir.
+      const smoothed = this.smoother.update(decomposed?.sample ?? null, now);
+      this.poseHolding = smoothed.isHolding;
+      this.hairOpacity = smoothed.opacity;
+      if (!smoothed.pose) {
+        this.headPose = null;
+      }
+
+      const rendered3d = this.renderer3d ? this.renderer3d.renderPose(smoothed.pose, smoothed.opacity) : false;
+
+      // Video, wireframe 2D, dan layer WebGL 3D digambar dalam koordinat mentah lalu di-mirror sekali di akhir.
       this.ctx.save();
       if (this.debug.mirror) {
         this.ctx.translate(width, 0);
@@ -344,7 +434,7 @@ export class MirrorEngine {
         );
       }
 
-      if (this.renderer3d && matrixData) {
+      if (this.renderer3d && rendered3d) {
         this.ctx.drawImage(this.renderer3d.domElement, 0, 0, width, height);
       }
 
@@ -387,7 +477,11 @@ export class MirrorEngine {
       status: this.status,
       trackingStatus: this.trackingStatus,
       trackingDelegate: this.trackingDelegate,
+      hairStatus: this.hairStatus,
+      activeHairId: this.activeHairId,
       faceDetected: this.faceDetected,
+      poseHolding: this.poseHolding,
+      hairOpacity: Number(this.hairOpacity.toFixed(2)),
       headPose: this.headPose,
       fps: this.fps !== null ? Math.round(this.fps) : null,
       frameTimeMs: this.frameTimeMs !== null ? Number(this.frameTimeMs.toFixed(1)) : null,
@@ -397,6 +491,8 @@ export class MirrorEngine {
       isLowLight: this.brightness !== null && this.brightness < LOW_LIGHT_THRESHOLD,
       webglSupport: this.webglSupport,
       debug: this.debug,
+      calibration: this.calibration,
+      smoothingStrength: this.smoothingStrength,
       error: this.error,
     });
   }

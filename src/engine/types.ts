@@ -1,3 +1,5 @@
+import type { HairCalibration } from "./hair/types";
+
 export type EngineStatus = "idle" | "starting" | "running" | "error";
 
 export type EngineErrorCode =
@@ -9,6 +11,7 @@ export type EngineErrorCode =
   | "camera-ended"
   | "webgl-unavailable"
   | "tracker-load-failed"
+  | "hair-load-failed"
   | "unknown";
 
 export interface EngineErrorInfo {
@@ -21,9 +24,11 @@ export interface EngineErrorInfo {
 export type WebglSupport = "WebGL2" | "WebGL1" | null;
 export type TrackingStatus = "idle" | "loading" | "ready" | "error";
 export type TrackingDelegate = "GPU" | "CPU" | null;
+export type HairLoadStatus = "idle" | "loading" | "ready" | "error";
 
 export interface DebugFlags {
   mirror: boolean;
+  showHair: boolean;
   showAxes: boolean;
   showWireframe: boolean;
   showOccluder: boolean;
@@ -40,7 +45,11 @@ export interface EngineTelemetry {
   status: EngineStatus;
   trackingStatus: TrackingStatus;
   trackingDelegate: TrackingDelegate;
+  hairStatus: HairLoadStatus;
+  activeHairId: string;
   faceDetected: boolean;
+  poseHolding: boolean;
+  hairOpacity: number;
   headPose: HeadPoseAngles | null;
   fps: number | null;
   frameTimeMs: number | null;
@@ -50,6 +59,8 @@ export interface EngineTelemetry {
   isLowLight: boolean;
   webglSupport: WebglSupport;
   debug: DebugFlags;
+  calibration: HairCalibration;
+  smoothingStrength: number;
   error: EngineErrorInfo | null;
 }
 
@@ -57,5 +68,7 @@ export interface MirrorEngineOptions {
   canvas: HTMLCanvasElement;
   video: HTMLVideoElement;
   initialDebug?: Partial<DebugFlags>;
+  initialCalibration?: Partial<HairCalibration>;
+  initialSmoothing?: number;
   onTelemetry: (telemetry: EngineTelemetry) => void;
 }

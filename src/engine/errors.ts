@@ -37,6 +37,16 @@ export function createTrackerLoadError(err: unknown): EngineErrorInfo {
   };
 }
 
+export function createHairLoadError(err: unknown): EngineErrorInfo {
+  const detail = err instanceof Error && err.message ? err.message : "Gagal memuat tekstur model rambut.";
+  return {
+    code: "hair-load-failed",
+    title: "Aset rambut 3D gagal dimuat",
+    message: detail,
+    hint: "Pastikan file tekstur rambut tersedia di folder public/hair/ lalu muat ulang halaman.",
+  };
+}
+
 export function mapCameraError(err: unknown): EngineErrorInfo {
   const name = err instanceof DOMException ? err.name : err instanceof Error ? err.name : "";
 

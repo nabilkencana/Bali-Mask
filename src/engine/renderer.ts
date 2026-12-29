@@ -1,4 +1,12 @@
 import * as THREE from "three";
+import { loadHairAsset } from "./hair/loader";
+import {
+  DEFAULT_HAIR_CALIBRATION,
+  type HairAssetHandle,
+  type HairAssetSpec,
+  type HairCalibration,
+} from "./hair/types";
+import type { PoseSample } from "./smoothing";
 import type { DebugFlags, HeadPoseAngles } from "./types";
 
 // MediaPipe Canonical Face Model memakai kamera virtual dengan FOV vertikal 63 derajat (satuan cm).
@@ -18,6 +26,13 @@ export class HeadSceneRenderer {
   private readonly axesHelper: THREE.AxesHelper;
   private readonly occluderDebugGroup: THREE.Group;
   private readonly depthArcGroup: THREE.Group;
+  private readonly hairContainer: THREE.Group;
+
+  private activeHair: HairAssetHandle | null = null;
+  private activeHairOpacity = 1;
+  private calibration: HairCalibration = { ...DEFAULT_HAIR_CALIBRATION };
+  private showHair = true;
+  private hairLoadToken = 0;
 
   private readonly matrixScratch = new THREE.Matrix4();
   private readonly posScratch = new THREE.Vector3();
@@ -46,8 +61,6 @@ export class HeadSceneRenderer {
     this.camera.position.set(0, 0, 0);
 
     this.headAnchor = new THREE.Group();
-    // Matriks disalin langsung dari output MediaPipe sehingga auto-update posisi/rotasi dimatikan.
-    this.headAnchor.matrixAutoUpdate = false;
     this.headAnchor.visible = false;
     this.scene.add(this.headAnchor);
 
@@ -66,7 +79,7 @@ export class HeadSceneRenderer {
     this.axesHelper.renderOrder = 10;
     this.headAnchor.add(this.axesHelper);
 
-    // Occluder depth-only wajib opaque (transparent=false) agar Three.js menggambarnya sebelum objek opaque lain.
+    // Occluder depth-only wajib opaque (transparent=false) agar Three.js menggambarnya sebelum objek lain.
     const occluderDepthMat = new THREE.MeshBasicMaterial({
       colorWrite: false,
       depthWrite: true,
@@ -121,7 +134,10 @@ export class HeadSceneRenderer {
     this.occluderDebugGroup.visible = false;
     this.headAnchor.add(this.occluderDebugGroup);
 
-    // Benda uji kedalaman di belakang kepala untuk membuktikan occluder benar-benar menyembunyikan bagian belakang.
+    this.hairContainer = new THREE.Group();
+    this.headAnchor.add(this.hairContainer);
+
+    // Benda uji kedalaman di belakang kepala untuk membuktikan occluder bekerja.
     this.depthArcGroup = new THREE.Group();
     const arcGeo = new THREE.TorusGeometry(10.2, 0.55, 12, 48, Math.PI * 1.2);
     const arcMat = new THREE.MeshBasicMaterial({
@@ -130,11 +146,10 @@ export class HeadSceneRenderer {
       depthWrite: false,
     });
     const arcMesh = new THREE.Mesh(arcGeo, arcMat);
-    // Rotasi -PI/2 pada sumbu X mengarahkan lengkungan torus ke sisi belakang kepala (-Z).
     arcMesh.rotation.x = -Math.PI / 2;
     arcMesh.rotation.z = -Math.PI * 0.1;
     arcMesh.position.set(0, 2.2, OCCLUDER_SKULL_POS.z);
-    arcMesh.renderOrder = 2;
+    arcMesh.renderOrder = 4;
 
     const backBeadGeo = new THREE.SphereGeometry(1.1, 16, 12);
     const backBeadMat = new THREE.MeshBasicMaterial({
@@ -144,10 +159,61 @@ export class HeadSceneRenderer {
     });
     const backBead = new THREE.Mesh(backBeadGeo, backBeadMat);
     backBead.position.set(0, 2.2, OCCLUDER_SKULL_POS.z - OCCLUDER_SKULL_SCALE.z - 0.8);
-    backBead.renderOrder = 2;
+    backBead.renderOrder = 4;
 
     this.depthArcGroup.add(arcMesh, backBead);
     this.headAnchor.add(this.depthArcGroup);
+  }
+
+  async setHairAsset(spec: HairAssetSpec): Promise<void> {
+    const token = ++this.hairLoadToken;
+    const handle = await loadHairAsset(spec);
+
+    // Abaikan hasil muat lama bila pengguna keburu berganti model atau menutup engine.
+    if (token !== this.hairLoadToken) {
+      handle.dispose();
+      return;
+    }
+
+    if (this.activeHair) {
+      this.hairContainer.remove(this.activeHair.group);
+      this.activeHair.dispose();
+    }
+
+    this.activeHair = handle;
+    handle.applyCalibration(this.calibration);
+    handle.setOpacity(this.showHair ? this.activeHairOpacity : 0);
+    this.hairContainer.add(handle.group);
+  }
+
+  setCalibration(cal: HairCalibration): void {
+    this.calibration = { ...cal };
+    this.activeHair?.applyCalibration(this.calibration);
+  }
+
+  decomposeMatrix(matrixData: number[]): { sample: PoseSample; angles: HeadPoseAngles } | null {
+    if (matrixData.length !== 16) return null;
+    this.matrixScratch.fromArray(matrixData);
+    this.matrixScratch.decompose(this.posScratch, this.quatScratch, this.scaleScratch);
+    this.eulerScratch.setFromQuaternion(this.quatScratch, "YXZ");
+
+    return {
+      sample: {
+        position: { x: this.posScratch.x, y: this.posScratch.y, z: this.posScratch.z },
+        quaternion: {
+          x: this.quatScratch.x,
+          y: this.quatScratch.y,
+          z: this.quatScratch.z,
+          w: this.quatScratch.w,
+        },
+        scale: { x: this.scaleScratch.x, y: this.scaleScratch.y, z: this.scaleScratch.z },
+      },
+      angles: {
+        yaw: Math.round(THREE.MathUtils.radToDeg(this.eulerScratch.y)),
+        pitch: Math.round(THREE.MathUtils.radToDeg(this.eulerScratch.x)),
+        roll: Math.round(THREE.MathUtils.radToDeg(this.eulerScratch.z)),
+      },
+    };
   }
 
   resize(width: number, height: number): void {
@@ -162,31 +228,36 @@ export class HeadSceneRenderer {
     this.axesHelper.visible = debug.showAxes;
     this.depthArcGroup.visible = debug.showDepthArc;
     this.occluderDebugGroup.visible = debug.showOccluder;
+    this.showHair = debug.showHair;
+    this.activeHair?.setOpacity(this.showHair ? this.activeHairOpacity : 0);
   }
 
-  updateAndRender(matrixData: number[] | null): HeadPoseAngles | null {
-    if (!matrixData || matrixData.length !== 16) {
+  renderPose(pose: PoseSample | null, opacity: number): boolean {
+    if (!pose || opacity <= 0.01) {
       this.headAnchor.visible = false;
       this.renderer.clear();
-      return null;
+      return false;
     }
 
-    this.matrixScratch.fromArray(matrixData);
-    this.headAnchor.matrix.copy(this.matrixScratch);
+    this.activeHairOpacity = opacity;
+    this.headAnchor.position.set(pose.position.x, pose.position.y, pose.position.z);
+    this.headAnchor.quaternion.set(pose.quaternion.x, pose.quaternion.y, pose.quaternion.z, pose.quaternion.w);
+    this.headAnchor.scale.set(pose.scale.x, pose.scale.y, pose.scale.z);
     this.headAnchor.visible = true;
 
+    this.activeHair?.setOpacity(this.showHair ? opacity : 0);
     this.renderer.render(this.scene, this.camera);
-
-    this.matrixScratch.decompose(this.posScratch, this.quatScratch, this.scaleScratch);
-    this.eulerScratch.setFromQuaternion(this.quatScratch, "YXZ");
-    return {
-      yaw: Math.round(THREE.MathUtils.radToDeg(this.eulerScratch.y)),
-      pitch: Math.round(THREE.MathUtils.radToDeg(this.eulerScratch.x)),
-      roll: Math.round(THREE.MathUtils.radToDeg(this.eulerScratch.z)),
-    };
+    return true;
   }
 
   dispose(): void {
+    this.hairLoadToken += 1;
+    if (this.activeHair) {
+      this.hairContainer.remove(this.activeHair.group);
+      this.activeHair.dispose();
+      this.activeHair = null;
+    }
+
     const disposedGeos = new Set<THREE.BufferGeometry>();
     const disposedMats = new Set<THREE.Material>();
 
