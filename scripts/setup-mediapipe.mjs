@@ -7,12 +7,17 @@ const wasmSourceDir = path.join(rootDir, "node_modules", "@mediapipe", "tasks-vi
 const wasmTargetDir = path.join(rootDir, "public", "wasm");
 const modelsDir = path.join(rootDir, "public", "models");
 
-// URL resmi model MediaPipe (Float16) untuk disiapkan secara lokal tanpa CDN saat runtime.
+// URL resmi model MediaPipe untuk disiapkan secara lokal tanpa CDN saat runtime.
 const MODELS = [
   {
     name: "face_landmarker.task",
     url: "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task",
     minBytes: 1_000_000,
+  },
+  {
+    name: "selfie_multiclass_256x256.tflite",
+    url: "https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite",
+    minBytes: 10_000_000,
   },
 ];
 
