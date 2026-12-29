@@ -1,11 +1,13 @@
-# Cermin Gaya Rambut Real-Time (ITC 9.0)
+# Cermin Topeng Bali (ITC 9.0)
 
-Prototipe **uji rendering** untuk mencoba potongan rambut pria secara langsung dari kamera browser, tanpa upload foto dan tanpa mengirim video ke server. Saat ini repository berfokus pada **Fase 2.5: preview rambut 3D (6 model *hair cards* GLB sementara + eksperimen French Crop multi-view Gemini), ear occluder (melindungi kuping asli), segmentasi & penghapus rambut asli (`selfie_multiclass_256x256.tflite` + foto latar kosong), serta penyesuaian cahaya & warna otomatis**.
+Website edukasi interaktif untuk mencoba dan mengenal topeng Bali secara **real-time** langsung di browser, tanpa instal aplikasi, tanpa marker, dan tanpa mengunggah video kamera ke server. Saat ini repository berada di **Fase 0 dan Fase 1: audit 17 aset GLB, izin kamera, pelacakan wajah 3D (`FaceLandmarker` + `jawOpen`), wireframe, sumbu XYZ, dan head occluder**.
+
+*(Catatan: eksperimen prototipe gaya rambut sebelumnya diarsipkan pada branch Git `arsip-rambut`.)*
 
 ## Teknologi
 - Vite 8 + React 19 + TypeScript 7 + Tailwind CSS 4
-- Three.js 0.188.0 (kamera FOV 63 derajat, pencahayaan PBR `HemisphereLight`/`DirectionalLight` + ACESFilmic, head & ear occluder, `GLTFLoader` bercache dan shader proyeksi 5 sudut)
-- `@mediapipe/tasks-vision` 1.5.0 (WASM dan model disimpan lokal di `public/`, tidak bergantung CDN saat runtime)
+- Three.js 0.188.0 (kamera `PerspectiveCamera` FOV vertikal 63 derajat, head occluder depth-only, pencahayaan PBR siap Fase 2)
+- `@mediapipe/tasks-vision` 1.5.0 (`FaceLandmarker` lokal dengan `outputFacialTransformationMatrixes` & `outputFaceBlendshapes`, serta model `HandLandmarker` disiapkan untuk Fase 3)
 
 ## Cara Menjalankan
 ```bash
@@ -14,20 +16,24 @@ npm run setup:mediapipe
 npm run dev
 ```
 
-Buka URL lokal yang tampil di terminal lewat **Chrome** atau **Safari** (kamera butuh `localhost` atau `https`).
+Buka URL lokal yang tampil di terminal menggunakan **Chrome** atau **Safari** (izin kamera membutuhkan `localhost` atau `https`).
 
 ## Perintah Penting
 - `npm run dev`: jalankan server pengembangan Vite.
 - `npm run typecheck`: cek tipe TypeScript (`tsc --noEmit`).
-- `npm run build`: jalankan typecheck lalu build produksi ke `dist/`.
-- `npm run setup:mediapipe`: salin 4 file `vision_wasm_*` dari `node_modules` ke `public/wasm/` (tidak di-commit ke Git agar repo ringan; berjalan otomatis saat `npm run build`) dan unduh model `face_landmarker.task` ke `public/models/`.
+- `npm test`: jalankan unit test (`OneEuroFilter` dan `HeadPoseSmoother`).
+- `npm run build`: jalankan `setup:mediapipe`, typecheck, dan build produksi ke `dist/`.
+- `npm run setup:mediapipe`: salin 4 file `vision_wasm_*` ke `public/wasm/` dan unduh `face_landmarker.task` serta `hand_landmarker.task` ke `public/models/`.
+- `python3 scripts/audit-masks.py <folder-glb>`: audit metadata ukuran file, segitiga, tekstur, dan ekstensi glTF dari kumpulan file topeng.
 
 ## Struktur Singkat
-- `src/engine/`: logika kamera, error handling, dan loop render `requestAnimationFrame` (terpisah dari React).
-- `src/components/`: panel debug dan komponen UI pendukung.
-- `scripts/setup-mediapipe.mjs`: skrip penyalin WASM dan pengunduh model lokal.
+- `src/engine/`: kamera, error handling, pelacakan wajah (`tracker.ts`), renderer Three.js (`renderer.ts`), smoothing quaternion (`smoothing.ts`), dan loop `requestAnimationFrame` (`loop.ts`) terpisah dari React.
+- `src/components/`: panel debug (`DebugPanel.tsx`).
+- `public/masks/`: tempat topeng GLB yang **sudah terverifikasi lisensinya** dan sudah dioptimasi.
+- `scripts/audit-masks.py`: skrip audit GLB (read-only).
+- `docs/ASSETS.md`: tabel audit lengkap 17 aset GLB & status lisensi.
+- `docs/SOURCES.md`: sumber budaya dan edukasi terverifikasi (tanpa mengarang).
 - `docs/AI_LOG.md`: catatan jujur penggunaan AI.
-- `docs/ASSETS.md`: daftar aset, sumber, dan lisensi.
 
 ## Privasi
-Video kamera diproses lokal di browser dan tidak disimpan atau dikirim ke server mana pun.
+Video kamera diproses sepenuhnya di browser lokal dan tidak disimpan maupun dikirim ke server mana pun.
