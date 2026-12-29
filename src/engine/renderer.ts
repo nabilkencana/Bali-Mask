@@ -8,9 +8,9 @@ import type { CameraLightSample, DebugFlags, HeadPoseAngles } from "./types";
 const MEDIAPIPE_VERTICAL_FOV_DEG = 63;
 
 // Proporsi occluder kepala dirampingkan agar topeng bisa menempel rapat sesuai ukuran wajah asli.
-const OCCLUDER_SKULL_SCALE = new THREE.Vector3(6.8, 9.4, 8.2);
-const OCCLUDER_SKULL_POS = new THREE.Vector3(0, 1.4, -3.5);
-const OCCLUDER_NECK_POS = new THREE.Vector3(0, -11.0, -4.8);
+const OCCLUDER_SKULL_SCALE = new THREE.Vector3(5.6, 8.1, 7.3);
+const OCCLUDER_SKULL_POS = new THREE.Vector3(0, 1.2, -3.6);
+const OCCLUDER_NECK_POS = new THREE.Vector3(0, -10.5, -4.8);
 
 export class HeadSceneRenderer {
   readonly domElement: HTMLCanvasElement;
@@ -151,7 +151,7 @@ export class HeadSceneRenderer {
 
     // Benda uji kedalaman di belakang kepala untuk membuktikan occluder menyembunyikan objek belakang.
     this.depthArcGroup = new THREE.Group();
-    const arcGeo = new THREE.TorusGeometry(9.4, 0.52, 12, 48, Math.PI * 1.2);
+    const arcGeo = new THREE.TorusGeometry(8.4, 0.5, 12, 48, Math.PI * 1.2);
     const arcMat = new THREE.MeshBasicMaterial({
       color: 0xd4a64a,
       depthTest: true,
@@ -160,7 +160,7 @@ export class HeadSceneRenderer {
     const arcMesh = new THREE.Mesh(arcGeo, arcMat);
     arcMesh.rotation.x = -Math.PI / 2;
     arcMesh.rotation.z = -Math.PI * 0.1;
-    arcMesh.position.set(0, 1.6, OCCLUDER_SKULL_POS.z);
+    arcMesh.position.set(0, 1.4, OCCLUDER_SKULL_POS.z);
     arcMesh.renderOrder = 4;
 
     const backBeadGeo = new THREE.SphereGeometry(1.15, 16, 12);
@@ -170,7 +170,7 @@ export class HeadSceneRenderer {
       depthWrite: false,
     });
     const backBead = new THREE.Mesh(backBeadGeo, backBeadMat);
-    backBead.position.set(0, 1.6, OCCLUDER_SKULL_POS.z - OCCLUDER_SKULL_SCALE.z - 0.8);
+    backBead.position.set(0, 1.4, OCCLUDER_SKULL_POS.z - OCCLUDER_SKULL_SCALE.z - 0.8);
     backBead.renderOrder = 4;
 
     this.depthArcGroup.add(arcMesh, backBead);
