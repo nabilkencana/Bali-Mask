@@ -10,17 +10,30 @@ Semua aset eksternal (runtime WASM, model ML, dan file 3D GLB) dicatat di sini. 
 | `face_landmarker.task` (float16) | `public/models/face_landmarker.task` | `https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task` | Apache-2.0 (Google AI Edge / MediaPipe) | Pelacakan wajah, matriks transformasi, dan 52 blendshape (`jawOpen`, dll.); sekitar 3,58 MiB |
 | `hand_landmarker.task` (float16) | `public/models/hand_landmarker.task` | `https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task` | Apache-2.0 (Google AI Edge / MediaPipe) | Disiapkan untuk Fase 3 (deteksi 2 tangan, oklusi, gestur tutup-buka) |
 
-## Aset Topeng Aktif (`public/masks/`, Sudah Terverifikasi & Dioptimasi)
+## Aset Topeng Aktif (`public/masks/`, 16 Model `CC-BY 4.0` Teroptimasi)
 
-| Aset | Lokasi | Pembuat & Sumber | Lisensi | Ukuran & Segitiga | Catatan |
-| --- | --- | --- | --- | --- | --- |
-| Topeng Rama (`topeng_rama.glb`) | `public/masks/topeng_rama.glb` | **nusaheritage.id** (`@nusaheritage`) via [Sketchfab](https://sketchfab.com/3d-models/topeng-rama-0b218e78e88b4bf3a8ea19342198c632) | **CC Attribution (`CC-BY 4.0`)**, kredit wajib dicantumkan | `1,43 MB` (`41.999` tris, tekstur `2048x2048` JPEG) | Dioptimasi dari `13,58 MB` / `99.999` tris; `rotYDeg: 4` |
-| Topeng Ratu (`topeng_ratu.glb`) | `public/masks/topeng_ratu.glb` | **nusaheritage.id** (`@nusaheritage`) via [Sketchfab](https://sketchfab.com/3d-models/topeng-ratu-725b7c08b4bc4e89a4913b07ce553c89) | **CC Attribution (`CC-BY 4.0`)**, kredit wajib dicantumkan | `1,41 MB` (`40.553` tris, tekstur `2048x2048` JPEG) | Dioptimasi dari `21,44 MB` / `96.558` tris; primitif garis `mode=1` dibuang; `rotYDeg: 0` |
-| Topeng Raja Bedahulu (`topeng_raja_bedahulu.glb`) | `public/masks/topeng_raja_bedahulu.glb` | **nusaheritage.id** (`@nusaheritage`) via [Sketchfab](https://sketchfab.com/3d-models/topeng-raja-bedahulu-1cfcf56485d341fab6a5ccb4f1007a11) | **CC Attribution (`CC-BY 4.0`)**, kredit wajib dicantumkan | `1,52 MB` (`41.001` tris, tekstur `2048x2048` JPEG) | Dioptimasi dari `24,00 MB` / `97.624` tris; primitif garis `mode=1` dibuang; `rotYDeg: 0` |
-| Topeng Patih Manis (`topeng_patih_manis.glb`) | `public/masks/topeng_patih_manis.glb` | **nusaheritage.id** (`@nusaheritage`) via [Sketchfab](https://sketchfab.com/3d-models/none-1f689e5fa6054cc7832b1fa5f1d117c5) | **CC Attribution (`CC-BY 4.0`)**, kredit wajib dicantumkan | `1,48 MB` (`39.546` tris, tekstur `2048x2048` JPEG) | Dioptimasi dari `23,30 MB` / `87.881` tris; primitif garis `mode=1` dibuang; **`rotYDeg: -90`** |
-| Topeng Merdah (`topeng_merdah.glb`) | `public/masks/topeng_merdah.glb` | **nusaheritage.id** (`@nusaheritage`) via [Sketchfab](https://sketchfab.com/3d-models/none-6fc5d0fa88b046a693d8aa112e1a8d79) | **CC Attribution (`CC-BY 4.0`)**, kredit wajib dicantumkan | `1,64 MB` (`42.000` tris, tekstur `2048x2048` JPEG) | Dioptimasi dari `27,06 MB` / `100.000` tris; **`rotYDeg: 180`** (file asli menghadap `-Z`) |
+Semua 16 topeng wajah di bawah diverifikasi berlisensi **CC Attribution (`CC-BY 4.0`, `isDownloadable: true`)** dari **`nusaheritage.id` (`@nusaheritage`)** melalui Sketchfab API, dimuat secara *lazy load* satu per satu, dan dioptimasi memakai `scripts/convert-mask-material.py` + `gltf-transform simplify` (tekstur `2048x2048` JPEG, metadata `copyright` ditanam di dalam GLB). Skala menggunakan proporsi seragam `1:1:1` (`unitGroup.scale.setScalar(1 / safeH)` dan `root.scale.setScalar(fit.heightCm)`).
 
-Total seluruh katalog aktif: `7,48 MB` (dimuat satu per satu secara *lazy load*, sekitar `1,41-1,64 MB` per topeng; waktu muat + pembuatan 4 peta detail PBR sekitar `40-59 ms` di Chrome lokal).
+| Aset | Pembuat & Sumber | Lisensi | Ukuran & Segitiga | Rotasi Awal (`rotYDeg`) | Catatan |
+| --- | --- | --- | --- | ---: | --- |
+| `topeng_rama.glb` | [Topeng Rama](https://sketchfab.com/3d-models/topeng-rama-0b218e78e88b4bf3a8ea19342198c632) | `CC-BY 4.0` | `1,43 MB` (`41.999` tris) | `4°` | Wajah murni, disetujui uji kamera |
+| `topeng_ratu.glb` | [Topeng Ratu](https://sketchfab.com/3d-models/topeng-ratu-725b7c08b4bc4e89a4913b07ce553c89) | `CC-BY 4.0` | `1,41 MB` (`40.553` tris) | `0°` | Primitif garis `mode=1` dibuang |
+| `topeng_raja_bedahulu.glb` | [Topeng Raja Bedahulu](https://sketchfab.com/3d-models/topeng-raja-bedahulu-1cfcf56485d341fab6a5ccb4f1007a11) | `CC-BY 4.0` | `1,52 MB` (`41.001` tris) | `0°` | Primitif garis `mode=1` dibuang |
+| `topeng_patih_manis.glb` | [Topeng Patih Manis](https://sketchfab.com/3d-models/none-1f689e5fa6054cc7832b1fa5f1d117c5) | `CC-BY 4.0` | `1,48 MB` (`39.546` tris) | `-90°` | File asli menghadap `+X` |
+| `topeng_merdah.glb` | [Topeng Merdah](https://sketchfab.com/3d-models/none-6fc5d0fa88b046a693d8aa112e1a8d79) | `CC-BY 4.0` | `1,64 MB` (`42.000` tris) | `180°` | File asli menghadap `-Z` |
+| `topeng_dasa_bahu.glb` | [Topeng Dasa Bahu](https://sketchfab.com/3d-models/none-80ffbb3850bb4794b6b74c9f5279b067) | `CC-BY 4.0` | `1,63 MB` (`41.391` tris) | `-90°` | File asli menghadap `+X`, *Unlit* -> PBR |
+| `topeng_kapi_menda.glb` | [Topeng Kapi Menda](https://sketchfab.com/3d-models/none-c4f7457cd2b14e96acbfccca15a02643) | `CC-BY 4.0` | `1,74 MB` (`40.543` tris) | `0°` | Hiasan samping lebar alami |
+| `topeng_kumbakarna.glb` | [Topeng Kumbakarna](https://sketchfab.com/3d-models/none-bb41b9f741f4440a866a3481fa5e4490) | `CC-BY 4.0` | `1,72 MB` (`40.577` tris) | `0°` | Hiasan samping lebar alami |
+| `topeng_patih_prahasta.glb` | [Topeng Patih Prahasta](https://sketchfab.com/3d-models/none-3026cef9edcd44a6b2f5f8b1d03b15b4) | `CC-BY 4.0` | `1,74 MB` (`39.995` tris) | `0°` | Mahkota lengkung tinggi (`heightRatio: 1.26`) |
+| `topeng_purusadha.glb` | [Topeng Purusadha](https://sketchfab.com/3d-models/none-1a36d26eec6b40ff9f2cb2466b03c689) | `CC-BY 4.0` | `1,80 MB` (`44.450` tris) | `0°` | Diringankan dari `211.667` tris |
+| `topeng_raja_naga.glb` | [Topeng Raja Naga](https://sketchfab.com/3d-models/none-90412426539e47c5b3dd4cdea9028a8f) | `CC-BY 4.0` | `1,88 MB` (`44.532` tris) | `0°` | Diringankan dari `234.388` tris (`heightRatio: 1.30`) |
+| `topeng_sangsut.glb` | [Topeng Sangsut](https://sketchfab.com/3d-models/none-37569a8f6be2475289ba20b115e297b3) | `CC-BY 4.0` | `1,64 MB` (`42.281` tris) | `0°` | *Unlit* -> PBR |
+| `topeng_sempati.glb` | [Topeng Sempati](https://sketchfab.com/3d-models/none-88121e14360346538552685b6df265ad) | `CC-BY 4.0` | `1,74 MB` (`40.371` tris) | `0°` | Hiasan samping lebar alami |
+| `topeng_singanane.glb` | [Topeng Singanane](https://sketchfab.com/3d-models/none-b06a5d1f7f6f4404a5d5b864f36e5194) | `CC-BY 4.0` | `1,73 MB` (`40.503` tris) | `0°` | Hiasan kotak emas lebar alami |
+| `topeng_sugriwa.glb` | [Topeng Sugriwa](https://sketchfab.com/3d-models/none-78f694bcdbe14d8caf2c712c018dfab7) | `CC-BY 4.0` | `1,75 MB` (`40.539` tris) | `0°` | Hiasan samping lebar alami |
+| `topeng_sutasoma.glb` | [Topeng Sutasoma](https://sketchfab.com/3d-models/none-1581f9270b66496da85218a444f0909d) | `CC-BY 4.0` | `1,65 MB` (`41.770` tris) | `-90°` | File asli menghadap `+X`, *Unlit* -> PBR |
+
+**Total katalog aktif:** `26,54 MB` (diunduh satu per satu secara *lazy load*, `1,41-1,88 MB` per topeng; waktu muat + 4 peta detail PBR lokal `40-69 ms`). **1 file dikecualikan:** `topeng_mata_besik.glb` (ornamen vertikal satu mata, bukan penutup wajah).
 
 ## Audit 17 File GLB Topeng Bali (Asli di `Downloads`)
 
