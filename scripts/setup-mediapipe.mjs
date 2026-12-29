@@ -15,9 +15,9 @@ const MODELS = [
     minBytes: 1_000_000,
   },
   {
-    name: "selfie_multiclass_256x256.tflite",
-    url: "https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite",
-    minBytes: 10_000_000,
+    name: "hand_landmarker.task",
+    url: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task",
+    minBytes: 1_000_000,
   },
 ];
 
