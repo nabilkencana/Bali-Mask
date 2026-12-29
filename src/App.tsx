@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { DebugPanel } from "./components/DebugPanel";
+import { HAIR_CATALOG } from "./data/hairCatalog";
+import { DEFAULT_HAIR_CALIBRATION, type HairCalibration } from "./engine/hair/types";
 import { MirrorEngine } from "./engine/loop";
 import type { DebugFlags, EngineTelemetry } from "./engine/types";
 
@@ -7,7 +9,11 @@ const INITIAL_TELEMETRY: EngineTelemetry = {
   status: "idle",
   trackingStatus: "idle",
   trackingDelegate: null,
+  hairStatus: "idle",
+  activeHairId: HAIR_CATALOG[0].id,
   faceDetected: false,
+  poseHolding: false,
+  hairOpacity: 0,
   headPose: null,
   fps: null,
   frameTimeMs: null,
@@ -18,11 +24,14 @@ const INITIAL_TELEMETRY: EngineTelemetry = {
   webglSupport: null,
   debug: {
     mirror: true,
-    showAxes: true,
-    showWireframe: true,
+    showHair: true,
+    showAxes: false,
+    showWireframe: false,
     showOccluder: false,
-    showDepthArc: true,
+    showDepthArc: false,
   },
+  calibration: DEFAULT_HAIR_CALIBRATION,
+  smoothingStrength: 0.55,
   error: null,
 };
 
@@ -32,7 +41,7 @@ export function App() {
   const engineRef = useRef<MirrorEngine | null>(null);
 
   const [telemetry, setTelemetry] = useState<EngineTelemetry>(INITIAL_TELEMETRY);
-  const [debugOpen, setDebugOpen] = useState<boolean>(true);
+  const [panelOpen, setPanelOpen] = useState<boolean>(true);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -64,15 +73,27 @@ export function App() {
     engineRef.current?.setDebugFlag(key, value);
   };
 
+  const handleChangeCalibration = (patch: Partial<HairCalibration>) => {
+    engineRef.current?.setCalibration(patch);
+  };
+
+  const handleResetCalibration = () => {
+    engineRef.current?.resetCalibration();
+  };
+
+  const handleChangeSmoothing = (strength: number) => {
+    engineRef.current?.setSmoothingStrength(strength);
+  };
+
   const isRunning = telemetry.status === "running";
   const isStarting = telemetry.status === "starting";
   const hasAspect = telemetry.videoWidth > 0 && telemetry.videoHeight > 0;
 
   let statusBanner: { tone: "warning" | "info"; text: string } | null = null;
   if (isRunning && !telemetry.error) {
-    if (telemetry.trackingStatus === "loading") {
-      statusBanner = { tone: "info", text: "Memuat model pelacakan wajah lokal dari perangkat..." };
-    } else if (telemetry.trackingStatus === "ready" && !telemetry.faceDetected) {
+    if (telemetry.trackingStatus === "loading" || telemetry.hairStatus === "loading") {
+      statusBanner = { tone: "info", text: "Memuat model pelacakan wajah dan tekstur rambut lokal..." };
+    } else if (telemetry.trackingStatus === "ready" && !telemetry.faceDetected && !telemetry.poseHolding) {
       statusBanner = { tone: "warning", text: "Wajah tidak terdeteksi. Posisikan wajah menghadap kamera." };
     } else if (telemetry.isLowLight) {
       statusBanner = {
@@ -90,7 +111,7 @@ export function App() {
             <h1 className="text-lg font-semibold tracking-tight text-[var(--text-primary)]">
               Cermin Gaya Rambut
             </h1>
-            <span className="text-xs text-[var(--text-secondary)]">Fase 1: Pelacakan Kepala &amp; Occluder</span>
+            <span className="text-xs text-[var(--text-secondary)]">Fase 2: French Crop 3D &amp; Kalibrasi</span>
           </div>
           <p className="text-xs text-[var(--text-secondary)]">
             Video diproses lokal di browser, tidak disimpan dan tidak dikirim ke server.
@@ -99,7 +120,7 @@ export function App() {
       </header>
 
       <main className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-4 sm:px-6 sm:py-6 lg:flex-row lg:items-start">
-        <section aria-label="Area preview kamera dan pelacakan kepala" className="min-w-0 flex-1">
+        <section aria-label="Area preview rambut 3D real-time" className="min-w-0 flex-1">
           <div
             className="relative w-full overflow-hidden border border-[var(--border-subtle)] bg-black"
             style={{
@@ -120,7 +141,7 @@ export function App() {
               ref={canvasRef}
               width={1280}
               height={720}
-              aria-label="Preview cermin kamera dengan overlay pelacakan kepala"
+              aria-label="Preview cermin kamera dengan model rambut French Crop 3D"
               className={`block h-full w-full object-contain ${isRunning ? "opacity-100" : "opacity-0"}`}
             />
 
@@ -129,8 +150,8 @@ export function App() {
                 <div className="max-w-md">
                   <p className="text-base font-medium text-[var(--text-primary)]">Kamera belum dinyalakan</p>
                   <p className="mt-1 text-sm leading-relaxed text-[var(--text-secondary)]">
-                    Tahap ini memverifikasi matriks kepala MediaPipe, proyeksi kamera 63 derajat, wireframe wajah, dan
-                    head occluder sebelum memasang model rambut 3D.
+                    Tahap ini memasang model rambut French Crop 3D (multi-sudut), smoothing One Euro Filter, tahan
+                    pose saat wajah hilang, serta slider kalibrasi kepala.
                   </p>
                 </div>
                 <button
@@ -227,22 +248,30 @@ export function App() {
 
               <button
                 type="button"
-                aria-expanded={debugOpen}
+                aria-expanded={panelOpen}
                 aria-controls="debug-panel"
-                onClick={() => setDebugOpen((prev) => !prev)}
+                onClick={() => setPanelOpen((prev) => !prev)}
                 className="min-h-11 rounded border border-[var(--border-subtle)] bg-[var(--surface-panel)] px-4 py-2 text-sm font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--surface-control)]"
               >
-                {debugOpen ? "Sembunyikan Debug" : "Tampilkan Debug"}
+                {panelOpen ? "Sembunyikan Panel" : "Tampilkan Panel"}
               </button>
             </div>
 
             <p className="tabular-nums text-xs text-[var(--text-secondary)]">
-              {isRunning && telemetry.fps !== null ? `${telemetry.fps} FPS` : "Siap untuk uji pelacakan"}
+              {isRunning && telemetry.fps !== null ? `${telemetry.fps} FPS` : "Siap untuk uji rambut 3D"}
             </p>
           </div>
         </section>
 
-        {debugOpen && <DebugPanel telemetry={telemetry} onToggleDebug={handleToggleDebug} />}
+        {panelOpen && (
+          <DebugPanel
+            telemetry={telemetry}
+            onToggleDebug={handleToggleDebug}
+            onChangeCalibration={handleChangeCalibration}
+            onResetCalibration={handleResetCalibration}
+            onChangeSmoothing={handleChangeSmoothing}
+          />
+        )}
       </main>
     </div>
   );
