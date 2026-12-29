@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { DebugPanel } from "./components/DebugPanel";
 import { MirrorEngine } from "./engine/loop";
-import type { MaskCalibration } from "./engine/maskLoader";
 import type { DebugFlags, EngineTelemetry } from "./engine/types";
 
 const INITIAL_TELEMETRY: EngineTelemetry = {
@@ -10,16 +9,7 @@ const INITIAL_TELEMETRY: EngineTelemetry = {
   trackingDelegate: null,
   maskStatus: "idle",
   activeMask: null,
-  calibration: {
-    scale: 1,
-    offsetX: 0,
-    offsetY: 0,
-    offsetZ: 0,
-    rotXDeg: 0,
-    rotYDeg: 0,
-    rotZDeg: 0,
-  },
-  smoothingStrength: 0.5,
+  autoFit: null,
   faceDetected: false,
   poseHolding: false,
   poseOpacity: 0,
@@ -82,20 +72,6 @@ export function App() {
     engineRef.current?.setDebugFlag(key, value);
   };
 
-  const handleChangeCalibration = (patch: Partial<MaskCalibration>) => {
-    engineRef.current?.setCalibration(patch);
-  };
-
-  const handleSaveCalibration = () => engineRef.current?.saveCurrentCalibration() ?? false;
-
-  const handleResetCalibration = () => {
-    engineRef.current?.resetCalibration();
-  };
-
-  const handleChangeSmoothing = (strength: number) => {
-    engineRef.current?.setSmoothingStrength(strength);
-  };
-
   const isRunning = telemetry.status === "running";
   const isStarting = telemetry.status === "starting";
   const hasAspect = telemetry.videoWidth > 0 && telemetry.videoHeight > 0;
@@ -130,7 +106,7 @@ export function App() {
               Cermin Topeng Bali
             </h1>
             <span className="text-xs text-[var(--text-secondary)]">
-              Fase 2: {activeMaskName}, Kalibrasi &amp; Smoothing
+              Fase 2: {activeMaskName} Auto-Fit
             </span>
           </div>
           <p className="text-xs text-[var(--text-secondary)]">
@@ -161,7 +137,7 @@ export function App() {
               ref={canvasRef}
               width={1280}
               height={720}
-              aria-label={`Preview kamera dengan ${activeMaskName} 3D`}
+              aria-label={`Preview kamera dengan ${activeMaskName} 3D otomatis pas di wajah`}
               className={`block h-full w-full object-contain ${isRunning ? "opacity-100" : "opacity-0"}`}
             />
 
@@ -170,8 +146,8 @@ export function App() {
                 <div className="max-w-md">
                   <p className="text-base font-medium text-[var(--text-primary)]">Kamera belum dinyalakan</p>
                   <p className="mt-1 text-sm leading-relaxed text-[var(--text-secondary)]">
-                    Nyalakan kamera untuk mencoba {activeMaskName} secara real-time lengkap dengan kalibrasi posisi,
-                    rotasi, One Euro smoothing, dan head occluder.
+                    Nyalakan kamera untuk mencoba {activeMaskName} secara real-time. Ukuran dan posisi topeng
+                    menyesuaikan wajahmu secara otomatis tanpa kalibrasi manual.
                   </p>
                 </div>
                 <button
@@ -278,21 +254,12 @@ export function App() {
             </div>
 
             <p className="tabular-nums text-xs text-[var(--text-secondary)]">
-              {isRunning && telemetry.fps !== null ? `${telemetry.fps} FPS` : "Siap untuk uji Topeng Rama 3D"}
+              {isRunning && telemetry.fps !== null ? `${telemetry.fps} FPS` : "Siap untuk uji Topeng Rama Auto-Fit"}
             </p>
           </div>
         </section>
 
-        {panelOpen && (
-          <DebugPanel
-            telemetry={telemetry}
-            onToggleDebug={handleToggleDebug}
-            onChangeCalibration={handleChangeCalibration}
-            onSaveCalibration={handleSaveCalibration}
-            onResetCalibration={handleResetCalibration}
-            onChangeSmoothing={handleChangeSmoothing}
-          />
-        )}
+        {panelOpen && <DebugPanel telemetry={telemetry} onToggleDebug={handleToggleDebug} />}
       </main>
     </div>
   );
