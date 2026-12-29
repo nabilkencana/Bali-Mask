@@ -7,10 +7,10 @@ import type { CameraLightSample, DebugFlags, HeadPoseAngles } from "./types";
 // MediaPipe Canonical Face Model memakai kamera virtual dengan FOV vertikal 63 derajat (satuan cm).
 const MEDIAPIPE_VERTICAL_FOV_DEG = 63;
 
-// Proporsi occluder kepala dirampingkan agar topeng bisa menempel rapat sesuai ukuran wajah asli.
-const OCCLUDER_SKULL_SCALE = new THREE.Vector3(5.6, 8.1, 7.3);
-const OCCLUDER_SKULL_POS = new THREE.Vector3(0, 1.2, -3.6);
-const OCCLUDER_NECK_POS = new THREE.Vector3(0, -10.5, -4.8);
+// Proporsi occluder kepala dimundurkan ke belakang bidang wajah (depan di z = +1.6 cm) agar topeng bermahkota tidak tembus ke kepala.
+const OCCLUDER_SKULL_SCALE = new THREE.Vector3(5.2, 7.8, 6.6);
+const OCCLUDER_SKULL_POS = new THREE.Vector3(0, 1.2, -5.0);
+const OCCLUDER_NECK_POS = new THREE.Vector3(0, -10.5, -5.8);
 
 export class HeadSceneRenderer {
   readonly domElement: HTMLCanvasElement;

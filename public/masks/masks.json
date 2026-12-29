@@ -12,7 +12,7 @@
       "sacredStatus": "belum diverifikasi",
       "storyStatus": "Cerita, watak, dan arti warna belum diverifikasi oleh guru tari atau budayawan Bali.",
       "intrinsicAlign": { "rotXDeg": 0, "rotYDeg": 4, "rotZDeg": 0 },
-      "fit": { "widthRatio": 1.13, "heightRatio": 1.11, "depthRatio": 0.22, "offsetYRatio": 0.015 }
+      "fit": { "widthRatio": 1.13, "heightRatio": 1.11, "depthRatio": 0.26, "offsetYRatio": 0.015 }
     },
     {
       "id": "topeng-ratu",
@@ -26,7 +26,7 @@
       "sacredStatus": "belum diverifikasi",
       "storyStatus": "Cerita, watak, dan arti warna belum diverifikasi oleh guru tari atau budayawan Bali.",
       "intrinsicAlign": { "rotXDeg": 0, "rotYDeg": 0, "rotZDeg": 0 },
-      "fit": { "widthRatio": 1.12, "heightRatio": 1.1, "depthRatio": 0.22, "offsetYRatio": 0.01 }
+      "fit": { "widthRatio": 1.12, "heightRatio": 1.1, "depthRatio": 0.28, "offsetYRatio": 0.01 }
     },
     {
       "id": "topeng-raja-bedahulu",
@@ -40,7 +40,7 @@
       "sacredStatus": "belum diverifikasi",
       "storyStatus": "Cerita, watak, dan arti warna belum diverifikasi oleh guru tari atau budayawan Bali.",
       "intrinsicAlign": { "rotXDeg": 0, "rotYDeg": 0, "rotZDeg": 0 },
-      "fit": { "widthRatio": 1.18, "heightRatio": 1.12, "depthRatio": 0.22, "offsetYRatio": 0.01 }
+      "fit": { "widthRatio": 1.18, "heightRatio": 1.12, "depthRatio": 0.28, "offsetYRatio": 0.01 }
     },
     {
       "id": "topeng-patih-manis",
@@ -54,7 +54,7 @@
       "sacredStatus": "belum diverifikasi",
       "storyStatus": "Cerita, watak, dan arti warna belum diverifikasi oleh guru tari atau budayawan Bali.",
       "intrinsicAlign": { "rotXDeg": 0, "rotYDeg": -90, "rotZDeg": 0 },
-      "fit": { "widthRatio": 1.14, "heightRatio": 1.14, "depthRatio": 0.22, "offsetYRatio": 0.01 }
+      "fit": { "widthRatio": 1.14, "heightRatio": 1.14, "depthRatio": 0.28, "offsetYRatio": 0.01 }
     },
     {
       "id": "topeng-merdah",
@@ -68,7 +68,7 @@
       "sacredStatus": "belum diverifikasi",
       "storyStatus": "Cerita, watak, dan arti warna belum diverifikasi oleh guru tari atau budayawan Bali.",
       "intrinsicAlign": { "rotXDeg": 0, "rotYDeg": 180, "rotZDeg": 0 },
-      "fit": { "widthRatio": 1.44, "heightRatio": 1.24, "depthRatio": 0.22, "offsetYRatio": 0.04 }
+      "fit": { "widthRatio": 1.44, "heightRatio": 1.24, "depthRatio": 0.35, "offsetYRatio": 0.04 }
     },
     {
       "id": "topeng-dasa-bahu",
@@ -82,7 +82,7 @@
       "sacredStatus": "belum diverifikasi",
       "storyStatus": "Cerita, watak, dan arti warna belum diverifikasi oleh guru tari atau budayawan Bali.",
       "intrinsicAlign": { "rotXDeg": 0, "rotYDeg": -90, "rotZDeg": 0 },
-      "fit": { "widthRatio": 1.35, "heightRatio": 1.24, "depthRatio": 0.22, "offsetYRatio": 0.03 }
+      "fit": { "widthRatio": 1.35, "heightRatio": 1.24, "depthRatio": 0.35, "offsetYRatio": 0.03 }
     },
     {
       "id": "topeng-kapi-menda",
@@ -96,7 +96,7 @@
       "sacredStatus": "belum diverifikasi",
       "storyStatus": "Cerita, watak, dan arti warna belum diverifikasi oleh guru tari atau budayawan Bali.",
       "intrinsicAlign": { "rotXDeg": 0, "rotYDeg": 0, "rotZDeg": 0 },
-      "fit": { "widthRatio": 1.35, "heightRatio": 1.2, "depthRatio": 0.22, "offsetYRatio": 0.02 }
+      "fit": { "widthRatio": 1.35, "heightRatio": 1.2, "depthRatio": 0.35, "offsetYRatio": 0.02 }
     },
     {
       "id": "topeng-kumbakarna",
@@ -110,7 +110,7 @@
       "sacredStatus": "belum diverifikasi",
       "storyStatus": "Cerita, watak, dan arti warna belum diverifikasi oleh guru tari atau budayawan Bali.",
       "intrinsicAlign": { "rotXDeg": 0, "rotYDeg": 0, "rotZDeg": 0 },
-      "fit": { "widthRatio": 1.4, "heightRatio": 1.2, "depthRatio": 0.22, "offsetYRatio": 0.02 }
+      "fit": { "widthRatio": 1.4, "heightRatio": 1.2, "depthRatio": 0.35, "offsetYRatio": 0.02 }
     },
     {
       "id": "topeng-patih-prahasta",
@@ -124,7 +124,7 @@
       "sacredStatus": "belum diverifikasi",
       "storyStatus": "Cerita, watak, dan arti warna belum diverifikasi oleh guru tari atau budayawan Bali.",
       "intrinsicAlign": { "rotXDeg": 0, "rotYDeg": 0, "rotZDeg": 0 },
-      "fit": { "widthRatio": 1.35, "heightRatio": 1.26, "depthRatio": 0.22, "offsetYRatio": 0.04 }
+      "fit": { "widthRatio": 1.35, "heightRatio": 1.26, "depthRatio": 0.35, "offsetYRatio": 0.04 }
     },
     {
       "id": "topeng-purusadha",
@@ -138,7 +138,7 @@
       "sacredStatus": "belum diverifikasi",
       "storyStatus": "Cerita, watak, dan arti warna belum diverifikasi oleh guru tari atau budayawan Bali.",
       "intrinsicAlign": { "rotXDeg": 0, "rotYDeg": 0, "rotZDeg": 0 },
-      "fit": { "widthRatio": 1.4, "heightRatio": 1.28, "depthRatio": 0.22, "offsetYRatio": 0.04 }
+      "fit": { "widthRatio": 1.4, "heightRatio": 1.28, "depthRatio": 0.35, "offsetYRatio": 0.04 }
     },
     {
       "id": "topeng-raja-naga",
@@ -152,7 +152,7 @@
       "sacredStatus": "belum diverifikasi",
       "storyStatus": "Cerita, watak, dan arti warna belum diverifikasi oleh guru tari atau budayawan Bali.",
       "intrinsicAlign": { "rotXDeg": 0, "rotYDeg": 0, "rotZDeg": 0 },
-      "fit": { "widthRatio": 1.4, "heightRatio": 1.3, "depthRatio": 0.22, "offsetYRatio": 0.05 }
+      "fit": { "widthRatio": 1.4, "heightRatio": 1.3, "depthRatio": 0.36, "offsetYRatio": 0.05 }
     },
     {
       "id": "topeng-sangsut",
@@ -166,7 +166,7 @@
       "sacredStatus": "belum diverifikasi",
       "storyStatus": "Cerita, watak, dan arti warna belum diverifikasi oleh guru tari atau budayawan Bali.",
       "intrinsicAlign": { "rotXDeg": 0, "rotYDeg": 0, "rotZDeg": 0 },
-      "fit": { "widthRatio": 1.4, "heightRatio": 1.32, "depthRatio": 0.22, "offsetYRatio": 0.05 }
+      "fit": { "widthRatio": 1.4, "heightRatio": 1.32, "depthRatio": 0.36, "offsetYRatio": 0.05 }
     },
     {
       "id": "topeng-sempati",
@@ -180,7 +180,7 @@
       "sacredStatus": "belum diverifikasi",
       "storyStatus": "Cerita, watak, dan arti warna belum diverifikasi oleh guru tari atau budayawan Bali.",
       "intrinsicAlign": { "rotXDeg": 0, "rotYDeg": 0, "rotZDeg": 0 },
-      "fit": { "widthRatio": 1.35, "heightRatio": 1.2, "depthRatio": 0.22, "offsetYRatio": 0.02 }
+      "fit": { "widthRatio": 1.35, "heightRatio": 1.2, "depthRatio": 0.35, "offsetYRatio": 0.02 }
     },
     {
       "id": "topeng-singanane",
@@ -194,7 +194,7 @@
       "sacredStatus": "belum diverifikasi",
       "storyStatus": "Cerita, watak, dan arti warna belum diverifikasi oleh guru tari atau budayawan Bali.",
       "intrinsicAlign": { "rotXDeg": 0, "rotYDeg": 0, "rotZDeg": 0 },
-      "fit": { "widthRatio": 1.35, "heightRatio": 1.22, "depthRatio": 0.22, "offsetYRatio": 0.02 }
+      "fit": { "widthRatio": 1.35, "heightRatio": 1.22, "depthRatio": 0.35, "offsetYRatio": 0.02 }
     },
     {
       "id": "topeng-sugriwa",
@@ -208,7 +208,7 @@
       "sacredStatus": "belum diverifikasi",
       "storyStatus": "Cerita, watak, dan arti warna belum diverifikasi oleh guru tari atau budayawan Bali.",
       "intrinsicAlign": { "rotXDeg": 0, "rotYDeg": 0, "rotZDeg": 0 },
-      "fit": { "widthRatio": 1.35, "heightRatio": 1.2, "depthRatio": 0.22, "offsetYRatio": 0.02 }
+      "fit": { "widthRatio": 1.35, "heightRatio": 1.2, "depthRatio": 0.35, "offsetYRatio": 0.02 }
     },
     {
       "id": "topeng-sutasoma",
@@ -222,7 +222,7 @@
       "sacredStatus": "belum diverifikasi",
       "storyStatus": "Cerita, watak, dan arti warna belum diverifikasi oleh guru tari atau budayawan Bali.",
       "intrinsicAlign": { "rotXDeg": 0, "rotYDeg": -90, "rotZDeg": 0 },
-      "fit": { "widthRatio": 1.35, "heightRatio": 1.26, "depthRatio": 0.22, "offsetYRatio": 0.04 }
+      "fit": { "widthRatio": 1.35, "heightRatio": 1.26, "depthRatio": 0.35, "offsetYRatio": 0.04 }
     }
   ]
 }
