@@ -8,6 +8,7 @@ export type EngineErrorCode =
   | "camera-constraints"
   | "camera-ended"
   | "webgl-unavailable"
+  | "tracker-load-failed"
   | "unknown";
 
 export interface EngineErrorInfo {
@@ -18,9 +19,29 @@ export interface EngineErrorInfo {
 }
 
 export type WebglSupport = "WebGL2" | "WebGL1" | null;
+export type TrackingStatus = "idle" | "loading" | "ready" | "error";
+export type TrackingDelegate = "GPU" | "CPU" | null;
+
+export interface DebugFlags {
+  mirror: boolean;
+  showAxes: boolean;
+  showWireframe: boolean;
+  showOccluder: boolean;
+  showDepthArc: boolean;
+}
+
+export interface HeadPoseAngles {
+  yaw: number;
+  pitch: number;
+  roll: number;
+}
 
 export interface EngineTelemetry {
   status: EngineStatus;
+  trackingStatus: TrackingStatus;
+  trackingDelegate: TrackingDelegate;
+  faceDetected: boolean;
+  headPose: HeadPoseAngles | null;
   fps: number | null;
   frameTimeMs: number | null;
   videoWidth: number;
@@ -28,13 +49,13 @@ export interface EngineTelemetry {
   brightness: number | null;
   isLowLight: boolean;
   webglSupport: WebglSupport;
-  mirror: boolean;
+  debug: DebugFlags;
   error: EngineErrorInfo | null;
 }
 
 export interface MirrorEngineOptions {
   canvas: HTMLCanvasElement;
   video: HTMLVideoElement;
-  initialMirror?: boolean;
+  initialDebug?: Partial<DebugFlags>;
   onTelemetry: (telemetry: EngineTelemetry) => void;
 }

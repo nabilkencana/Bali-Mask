@@ -27,6 +27,16 @@ export function createCameraEndedError(): EngineErrorInfo {
   };
 }
 
+export function createTrackerLoadError(err: unknown): EngineErrorInfo {
+  const detail = err instanceof Error && err.message ? err.message : "Gagal memuat runtime pelacakan wajah.";
+  return {
+    code: "tracker-load-failed",
+    title: "Model pelacakan wajah gagal dimuat",
+    message: detail,
+    hint: "Pastikan npm run setup:mediapipe sudah dijalankan sehingga public/wasm dan public/models tersedia, lalu muat ulang halaman.",
+  };
+}
+
 export function mapCameraError(err: unknown): EngineErrorInfo {
   const name = err instanceof DOMException ? err.name : err instanceof Error ? err.name : "";
 
