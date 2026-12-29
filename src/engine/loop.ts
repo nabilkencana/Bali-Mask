@@ -15,6 +15,9 @@ import {
   createWebglUnavailableError,
   mapCameraError,
 } from "./errors";
+import { CoverRevealGesture, doesAnyHandOverlapFace, type GestureState } from "./handGesture";
+import { HandOcclusionLayer } from "./handOcclusion";
+import { HAND_CONNECTIONS, HandTracker } from "./handTracker";
 import { loadMaskCatalog, type MaskCatalogEntry } from "./maskLoader";
 import { HeadSceneRenderer } from "./renderer";
 import { HeadPoseSmoother } from "./smoothing";
@@ -48,6 +51,8 @@ const DEFAULT_DEBUG: DebugFlags = {
   mirror: true,
   showMask: true,
   autoLight: true,
+  handOcclusion: true,
+  showHandDebug: false,
   showWireframe: false,
   showAxes: false,
   showOccluder: false,
@@ -90,6 +95,9 @@ export class MirrorEngine {
   private readonly webglSupport: WebglSupport;
 
   private readonly tracker = new FaceTracker();
+  private readonly handTracker = new HandTracker();
+  private readonly gesture = new CoverRevealGesture({ holdCoverMs: 300, cooldownMs: 1200, revealBadgeMs: 450 });
+  private readonly handOcclusionLayer = new HandOcclusionLayer();
   private readonly smoother = new HeadPoseSmoother({ strength: 0.12 });
   private readonly autoFitter = new FaceAutoFitter(0.14);
   private renderer3d: HeadSceneRenderer | null = null;
@@ -102,6 +110,15 @@ export class MirrorEngine {
   private status: EngineStatus = "idle";
   private trackingStatus: TrackingStatus = "idle";
   private trackingDelegate: TrackingDelegate = null;
+  private handStatus: TrackingStatus = "idle";
+  private handDelegate: TrackingDelegate = null;
+  private handsDetected = 0;
+  private handOccluding = false;
+  private gestureState: GestureState = "TERLIHAT";
+  private coverProgress = 0;
+  private gestureCount = 0;
+  private maskRevealed = true;
+  private revealAlpha = 1;
   private maskStatus: MaskLoadStatus = "idle";
   private activeMask: MaskCatalogEntry | null = null;
   private autoFitInfo: AutoFitInfo | null = null;
@@ -178,7 +195,12 @@ export class MirrorEngine {
       this.resetMetrics();
       this.smoother.reset();
       this.autoFitter.reset();
+      this.gesture.reset();
       this.autoFitInfo = null;
+      this.handsDetected = 0;
+      this.handOccluding = false;
+      this.gestureState = "TERLIHAT";
+      this.coverProgress = 0;
 
       if (!this.webglSupport) {
         this.error = createWebglUnavailableError();
@@ -192,6 +214,7 @@ export class MirrorEngine {
       this.scheduleNextFrame();
 
       void this.initTracker(token);
+      void this.initHandTracker(token);
     } catch (err) {
       if (this.disposed || token !== this.startToken) return;
       this.setError(mapCameraError(err));
@@ -203,11 +226,17 @@ export class MirrorEngine {
     this.cancelLoop();
     this.releaseStream();
     this.tracker.resetFrameCache();
+    this.handTracker.resetFrameCache();
     this.smoother.reset();
     this.autoFitter.reset();
+    this.gesture.reset();
     this.clearCanvas();
     this.resetMetrics();
     this.faceDetected = false;
+    this.handsDetected = 0;
+    this.handOccluding = false;
+    this.gestureState = "TERLIHAT";
+    this.coverProgress = 0;
     this.poseHolding = false;
     this.poseOpacity = 0;
     this.headPose = null;
@@ -228,12 +257,18 @@ export class MirrorEngine {
     this.emitTelemetry(true);
   }
 
+  toggleMaskReveal(): void {
+    this.maskRevealed = !this.maskRevealed;
+    this.emitTelemetry(true);
+  }
+
   dispose(): void {
     this.disposed = true;
     this.startToken += 1;
     this.cancelLoop();
     this.releaseStream();
     this.tracker.dispose();
+    this.handTracker.dispose();
     this.renderer3d?.dispose();
     this.renderer3d = null;
   }
@@ -282,6 +317,31 @@ export class MirrorEngine {
       if (this.disposed || token !== this.startToken) return;
       this.trackingStatus = "error";
       this.error = createTrackerLoadError(err);
+      this.emitTelemetry(true);
+    }
+  }
+
+  private async initHandTracker(token: number): Promise<void> {
+    if (this.handTracker.isReady) {
+      this.handStatus = "ready";
+      this.handDelegate = this.handTracker.activeDelegate;
+      this.emitTelemetry(true);
+      return;
+    }
+
+    this.handStatus = "loading";
+    this.emitTelemetry(true);
+
+    try {
+      const delegate = await this.handTracker.init();
+      if (this.disposed || token !== this.startToken) return;
+      this.handDelegate = delegate;
+      this.handStatus = "ready";
+      this.emitTelemetry(true);
+    } catch {
+      if (this.disposed || token !== this.startToken) return;
+      // Kegagalan pelacak tangan tidak memutus pelacakan wajah; tombol cadangan tetap bisa dipakai.
+      this.handStatus = "error";
       this.emitTelemetry(true);
     }
   }
@@ -374,11 +434,17 @@ export class MirrorEngine {
     this.cancelLoop();
     this.releaseStream();
     this.tracker.resetFrameCache();
+    this.handTracker.resetFrameCache();
     this.smoother.reset();
     this.autoFitter.reset();
+    this.gesture.reset();
     this.clearCanvas();
     this.resetMetrics();
     this.faceDetected = false;
+    this.handsDetected = 0;
+    this.handOccluding = false;
+    this.gestureState = "TERLIHAT";
+    this.coverProgress = 0;
     this.poseHolding = false;
     this.poseOpacity = 0;
     this.headPose = null;
@@ -448,12 +514,37 @@ export class MirrorEngine {
       let matrixData: number[] | null = null;
 
       let isNewFrame = false;
+      let hands: NormalizedLandmark[][] = [];
       if (this.trackingStatus === "ready") {
         const result = this.tracker.detect(this.video, now);
         isNewFrame = this.tracker.wasLastFrameNew;
         landmarks = result?.faceLandmarks?.[0] ?? null;
         matrixData = result?.facialTransformationMatrixes?.[0]?.data ?? null;
         this.jawOpen = extractJawOpen(result);
+      }
+
+      if (this.handStatus === "ready") {
+        const handResult = this.handTracker.detect(this.video, now);
+        hands = handResult?.landmarks ?? [];
+      }
+      this.handsDetected = hands.length;
+
+      const gestureOut = this.gesture.update(hands, landmarks, now);
+      this.gestureState = gestureOut.state;
+      this.coverProgress = gestureOut.coverProgress;
+      if (gestureOut.triggered) {
+        this.maskRevealed = !this.maskRevealed;
+        this.gestureCount += 1;
+        this.emitTelemetry(true, now);
+      }
+
+      const dtMs = this.lastFrameTs !== null ? clamp(now - this.lastFrameTs, 1, 100) : 16.7;
+      const targetReveal = this.maskRevealed ? 1 : 0;
+      const revealStep = dtMs / 180;
+      if (this.revealAlpha < targetReveal) {
+        this.revealAlpha = Math.min(1, this.revealAlpha + revealStep);
+      } else if (this.revealAlpha > targetReveal) {
+        this.revealAlpha = Math.max(0, this.revealAlpha - revealStep);
       }
 
       const decomposed = this.renderer3d && matrixData ? this.renderer3d.decomposeMatrix(matrixData) : null;
@@ -465,6 +556,8 @@ export class MirrorEngine {
       const smoothed = this.smoother.update(decomposed?.sample ?? null, now, isNewFrame);
       this.poseHolding = smoothed.isHolding;
       this.poseOpacity = smoothed.opacity;
+
+      const effectiveOpacity = smoothed.opacity * this.revealAlpha;
 
       if (!smoothed.pose) {
         this.headPose = null;
@@ -480,7 +573,13 @@ export class MirrorEngine {
           this.renderer3d.aspect,
           this.activeMask.fit,
         );
-        this.renderer3d.applyAutoFit(fit);
+        // Transisi skala lembut saat topeng baru muncul dari gestur buka tangan.
+        const popScale = 0.93 + 0.07 * this.revealAlpha;
+        this.renderer3d.applyAutoFit({
+          ...fit,
+          widthCm: fit.widthCm * popScale,
+          heightCm: fit.heightCm * popScale,
+        });
         this.autoFitInfo = {
           faceWidthCm: fit.userFaceWidthCm,
           faceHeightCm: fit.userFaceHeightCm,
@@ -492,7 +591,10 @@ export class MirrorEngine {
         this.renderer3d.applyLighting(this.debug.autoLight ? this.lightState : null);
       }
 
-      const rendered3d = this.renderer3d ? this.renderer3d.renderPose(smoothed.pose, smoothed.opacity) : false;
+      const rendered3d = this.renderer3d ? this.renderer3d.renderPose(smoothed.pose, effectiveOpacity) : false;
+      const maskVisible = rendered3d && this.debug.showMask && effectiveOpacity > 0.01;
+      const handOverlapsFace = doesAnyHandOverlapFace(hands, this.gesture.faceBox);
+      this.handOccluding = this.debug.handOcclusion && maskVisible && handOverlapsFace;
 
       // Mirror hanya diterapkan pada hasil komposit akhir agar koordinat 3D tetap akurat.
       this.ctx.save();
@@ -526,6 +628,30 @@ export class MirrorEngine {
 
       if (this.renderer3d && rendered3d) {
         this.ctx.drawImage(this.renderer3d.domElement, 0, 0, width, height);
+      }
+
+      // Lapisan 4: piksel tangan asli digambar di atas topeng bila tangan berada di depan wajah.
+      if (this.handOccluding) {
+        this.handOcclusionLayer.drawHandVideoOverlay(
+          this.ctx,
+          this.video,
+          hands,
+          HAND_CONNECTIONS,
+          width,
+          height,
+        );
+      }
+
+      if (this.debug.showHandDebug) {
+        this.handOcclusionLayer.drawDebugOverlay(
+          this.ctx,
+          hands,
+          HAND_CONNECTIONS,
+          this.gesture.faceBox,
+          width,
+          height,
+          gestureOut.isCovering,
+        );
       }
 
       this.ctx.restore();
@@ -567,6 +693,14 @@ export class MirrorEngine {
       status: this.status,
       trackingStatus: this.trackingStatus,
       trackingDelegate: this.trackingDelegate,
+      handStatus: this.handStatus,
+      handDelegate: this.handDelegate,
+      handsDetected: this.handsDetected,
+      handOccluding: this.handOccluding,
+      gestureState: this.gestureState,
+      coverProgress: Number(this.coverProgress.toFixed(2)),
+      gestureCount: this.gestureCount,
+      maskRevealed: this.maskRevealed,
       maskStatus: this.maskStatus,
       activeMask: this.activeMask,
       autoFit: this.autoFitInfo,

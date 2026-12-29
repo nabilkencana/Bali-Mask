@@ -1,3 +1,4 @@
+import type { GestureState } from "./handGesture";
 import type { MaskCatalogEntry } from "./maskLoader";
 
 export type EngineStatus = "idle" | "starting" | "running" | "error";
@@ -30,6 +31,8 @@ export interface DebugFlags {
   mirror: boolean;
   showMask: boolean;
   autoLight: boolean;
+  handOcclusion: boolean;
+  showHandDebug: boolean;
   showWireframe: boolean;
   showAxes: boolean;
   showOccluder: boolean;
@@ -59,6 +62,14 @@ export interface EngineTelemetry {
   status: EngineStatus;
   trackingStatus: TrackingStatus;
   trackingDelegate: TrackingDelegate;
+  handStatus: TrackingStatus;
+  handDelegate: TrackingDelegate;
+  handsDetected: number;
+  handOccluding: boolean;
+  gestureState: GestureState;
+  coverProgress: number;
+  gestureCount: number;
+  maskRevealed: boolean;
   maskStatus: MaskLoadStatus;
   activeMask: MaskCatalogEntry | null;
   autoFit: AutoFitInfo | null;

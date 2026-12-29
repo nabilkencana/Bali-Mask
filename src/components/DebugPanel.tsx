@@ -38,6 +38,8 @@ const DEBUG_TOGGLES: ReadonlyArray<{
   hint: string;
 }> = [
   { key: "showMask", label: "Topeng 3D", hint: "Tampilkan atau sembunyikan topeng aktif." },
+  { key: "handOcclusion", label: "Oklusi tangan", hint: "Gambar tangan asli di depan topeng saat mendekati wajah." },
+  { key: "showHandDebug", label: "Panduan tangan & area wajah", hint: "Tampilkan kotak deteksi wajah dan garis jari MediaPipe." },
   { key: "autoLight", label: "Cahaya kamera otomatis", hint: "Sesuaikan terang dan warna cahaya PBR ke frame webcam." },
   { key: "mirror", label: "Cermin horizontal (akhir)", hint: "Flip hanya di komposit akhir agar koordinat 3D tidak terbalik." },
   { key: "showWireframe", label: "Wireframe wajah", hint: "Jaring titik MediaPipe pada wajah." },
@@ -61,6 +63,11 @@ export function DebugPanel({ telemetry, onToggleDebug }: DebugPanelProps) {
     telemetry.trackingStatus === "ready" && telemetry.trackingDelegate
       ? `${TRACKING_LABEL[telemetry.trackingStatus]} (${telemetry.trackingDelegate})`
       : TRACKING_LABEL[telemetry.trackingStatus];
+  const handDelegateText =
+    telemetry.handStatus === "ready" && telemetry.handDelegate
+      ? `${TRACKING_LABEL[telemetry.handStatus]} (${telemetry.handDelegate})`
+      : TRACKING_LABEL[telemetry.handStatus];
+  const coverPct = Math.round(telemetry.coverProgress * 100);
   const pose = telemetry.headPose;
   const jawPct = Math.round(telemetry.jawOpen * 100);
   const mask = telemetry.activeMask;
@@ -107,6 +114,44 @@ export function DebugPanel({ telemetry, onToggleDebug }: DebugPanelProps) {
           <dt className="text-[var(--text-secondary)]">Pelacak wajah</dt>
           <dd className={telemetry.trackingStatus === "error" ? "font-medium text-[var(--danger)]" : "font-medium text-[var(--text-primary)]"}>
             {delegateText}
+          </dd>
+        </div>
+        <div className="flex items-center justify-between gap-3 py-1.5">
+          <dt className="text-[var(--text-secondary)]">Pelacak tangan</dt>
+          <dd className={telemetry.handStatus === "error" ? "font-medium text-[var(--danger)]" : "font-medium text-[var(--text-primary)]"}>
+            {handDelegateText}
+          </dd>
+        </div>
+        <div className="flex items-center justify-between gap-3 py-1.5">
+          <dt className="text-[var(--text-secondary)]">Tangan / Oklusi</dt>
+          <dd className="tabular-nums text-right font-medium text-[var(--text-primary)]">
+            {telemetry.handStatus === "ready"
+              ? `${telemetry.handsDetected} (${telemetry.handOccluding ? "di depan" : "tidak"})`
+              : "-"}
+          </dd>
+        </div>
+        <div className="py-2">
+          <div className="flex items-center justify-between gap-3">
+            <dt className="text-[var(--text-secondary)]">Gestur tutup-buka</dt>
+            <dd className={telemetry.gestureState === "TERTUTUP" || telemetry.gestureState === "BUKA" ? "font-medium text-[var(--accent)]" : "font-medium text-[var(--text-primary)]"}>
+              {telemetry.gestureState} ({telemetry.gestureCount}x)
+            </dd>
+          </div>
+          <div
+            role="meter"
+            aria-label="Progres gestur tutup wajah 0,3 detik"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={coverPct}
+            className="mt-1.5 h-2 w-full overflow-hidden rounded bg-[var(--surface-control)]"
+          >
+            <div className="h-full bg-[var(--accent)] transition-[width] duration-75" style={{ width: `${coverPct}%` }} />
+          </div>
+        </div>
+        <div className="flex items-center justify-between gap-3 py-1.5">
+          <dt className="text-[var(--text-secondary)]">Status topeng</dt>
+          <dd className="font-medium text-[var(--text-primary)]">
+            {telemetry.maskRevealed ? "Terpasang" : "Terlepas"}
           </dd>
         </div>
         <div className="flex items-center justify-between gap-3 py-1.5">

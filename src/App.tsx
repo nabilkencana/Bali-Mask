@@ -7,6 +7,14 @@ const INITIAL_TELEMETRY: EngineTelemetry = {
   status: "idle",
   trackingStatus: "idle",
   trackingDelegate: null,
+  handStatus: "idle",
+  handDelegate: null,
+  handsDetected: 0,
+  handOccluding: false,
+  gestureState: "TERLIHAT",
+  coverProgress: 0,
+  gestureCount: 0,
+  maskRevealed: true,
   maskStatus: "idle",
   activeMask: null,
   autoFit: null,
@@ -26,6 +34,8 @@ const INITIAL_TELEMETRY: EngineTelemetry = {
     mirror: true,
     showMask: true,
     autoLight: true,
+    handOcclusion: true,
+    showHandDebug: false,
     showWireframe: false,
     showAxes: false,
     showOccluder: false,
@@ -72,6 +82,10 @@ export function App() {
     engineRef.current?.setDebugFlag(key, value);
   };
 
+  const handleToggleMaskReveal = () => {
+    engineRef.current?.toggleMaskReveal();
+  };
+
   const isRunning = telemetry.status === "running";
   const isStarting = telemetry.status === "starting";
   const hasAspect = telemetry.videoWidth > 0 && telemetry.videoHeight > 0;
@@ -79,10 +93,20 @@ export function App() {
 
   let statusBanner: { tone: "warning" | "info"; text: string } | null = null;
   if (isRunning && !telemetry.error) {
-    if (telemetry.trackingStatus === "loading" || telemetry.maskStatus === "loading") {
+    if (telemetry.trackingStatus === "loading" || telemetry.handStatus === "loading" || telemetry.maskStatus === "loading") {
       statusBanner = {
         tone: "info",
-        text: "Memuat model pelacakan wajah dan aset topeng 3D lokal...",
+        text: "Memuat model pelacakan wajah, tangan, dan aset topeng 3D lokal...",
+      };
+    } else if (telemetry.handStatus === "error") {
+      statusBanner = {
+        tone: "warning",
+        text: "Pelacak tangan gagal dimuat. Pelacakan wajah tetap aktif dan tombol Pasang/Lepas Topeng tetap bisa dipakai.",
+      };
+    } else if (telemetry.gestureState === "TERTUTUP") {
+      statusBanner = {
+        tone: "info",
+        text: "Tangan menutup wajah. Buka tangan untuk memasang atau melepas topeng.",
       };
     } else if (telemetry.trackingStatus === "ready" && !telemetry.faceDetected && !telemetry.poseHolding) {
       statusBanner = {
@@ -106,7 +130,7 @@ export function App() {
               Cermin Topeng Bali
             </h1>
             <span className="text-xs text-[var(--text-secondary)]">
-              Fase 2: {activeMaskName} Auto-Fit
+              Fase 3: Tangan &amp; Gestur {activeMaskName}
             </span>
           </div>
           <p className="text-xs text-[var(--text-secondary)]">
@@ -242,6 +266,16 @@ export function App() {
                 </button>
               )}
 
+              {isRunning && (
+                <button
+                  type="button"
+                  onClick={handleToggleMaskReveal}
+                  className="min-h-11 rounded border border-[var(--accent)] bg-[var(--surface-panel)] px-4 py-2 text-sm font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--surface-control)]"
+                >
+                  {telemetry.maskRevealed ? "Lepas Topeng" : "Pasang Topeng"}
+                </button>
+              )}
+
               <button
                 type="button"
                 aria-expanded={panelOpen}
@@ -254,7 +288,7 @@ export function App() {
             </div>
 
             <p className="tabular-nums text-xs text-[var(--text-secondary)]">
-              {isRunning && telemetry.fps !== null ? `${telemetry.fps} FPS` : "Siap untuk uji Topeng Rama Auto-Fit"}
+              {isRunning && telemetry.fps !== null ? `${telemetry.fps} FPS` : "Siap untuk uji tangan dan gestur tutup-buka"}
             </p>
           </div>
         </section>
