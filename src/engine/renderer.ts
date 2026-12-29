@@ -1,20 +1,27 @@
 import * as THREE from "three";
 import { loadHairAsset } from "./hair/loader";
 import {
+  DEFAULT_HAIR_APPEARANCE,
   DEFAULT_HAIR_CALIBRATION,
+  type HairAppearanceOptions,
   type HairAssetHandle,
   type HairAssetSpec,
   type HairCalibration,
 } from "./hair/types";
+import type { HairLightingState } from "./lighting";
 import type { PoseSample } from "./smoothing";
 import type { DebugFlags, HeadPoseAngles } from "./types";
 
 // MediaPipe Canonical Face Model memakai kamera virtual dengan FOV vertikal 63 derajat (satuan cm).
 const MEDIAPIPE_VERTICAL_FOV_DEG = 63;
 
-const OCCLUDER_SKULL_SCALE = new THREE.Vector3(7.8, 10.6, 9.6);
-const OCCLUDER_SKULL_POS = new THREE.Vector3(0, 1.8, -3.4);
+const OCCLUDER_SKULL_SCALE = new THREE.Vector3(7.9, 10.6, 9.6);
+const OCCLUDER_SKULL_POS = new THREE.Vector3(0, 2.0, -3.4);
 const OCCLUDER_NECK_POS = new THREE.Vector3(0, -11.5, -4.8);
+const OCCLUDER_EAR_SCALE = new THREE.Vector3(1.45, 3.3, 2.35);
+const OCCLUDER_EAR_POS_X = 8.05;
+const OCCLUDER_EAR_POS_Y = -0.8;
+const OCCLUDER_EAR_POS_Z = -3.75;
 
 export class HeadSceneRenderer {
   readonly domElement: HTMLCanvasElement;
@@ -31,6 +38,7 @@ export class HeadSceneRenderer {
   private activeHair: HairAssetHandle | null = null;
   private activeHairOpacity = 1;
   private calibration: HairCalibration = { ...DEFAULT_HAIR_CALIBRATION };
+  private appearance: HairAppearanceOptions = { ...DEFAULT_HAIR_APPEARANCE };
   private showHair = true;
   private hairLoadToken = 0;
 
@@ -100,7 +108,21 @@ export class HeadSceneRenderer {
     neckDepthMesh.renderOrder = -10;
     this.headAnchor.add(neckDepthMesh);
 
-    // Visual biru transparan terpisah khusus debug supaya depth buffer occluder tetap bekerja di kedua mode.
+    // Occluder telinga kiri dan kanan agar kuping asli selalu tampil di depan rambut saat menoleh.
+    const earGeo = new THREE.SphereGeometry(1, 20, 16);
+    const earLeftDepth = new THREE.Mesh(earGeo, occluderDepthMat);
+    earLeftDepth.position.set(OCCLUDER_EAR_POS_X, OCCLUDER_EAR_POS_Y, OCCLUDER_EAR_POS_Z);
+    earLeftDepth.scale.copy(OCCLUDER_EAR_SCALE);
+    earLeftDepth.rotation.y = -0.18;
+    earLeftDepth.renderOrder = -9;
+    const earRightDepth = new THREE.Mesh(earGeo, occluderDepthMat);
+    earRightDepth.position.set(-OCCLUDER_EAR_POS_X, OCCLUDER_EAR_POS_Y, OCCLUDER_EAR_POS_Z);
+    earRightDepth.scale.copy(OCCLUDER_EAR_SCALE);
+    earRightDepth.rotation.y = 0.18;
+    earRightDepth.renderOrder = -9;
+    this.headAnchor.add(earLeftDepth, earRightDepth);
+
+    // Visual biru/kuning transparan terpisah khusus debug supaya depth buffer occluder tetap bekerja di kedua mode.
     this.occluderDebugGroup = new THREE.Group();
     const debugFillMat = new THREE.MeshBasicMaterial({
       color: 0x38bdf8,
@@ -108,6 +130,13 @@ export class HeadSceneRenderer {
       opacity: 0.28,
       depthWrite: false,
       side: THREE.FrontSide,
+    });
+    const earDebugMat = new THREE.MeshBasicMaterial({
+      color: 0xf59e0b,
+      wireframe: true,
+      transparent: true,
+      opacity: 0.55,
+      depthWrite: false,
     });
     const wireMat = new THREE.MeshBasicMaterial({
       color: 0x7dd3fc,
@@ -130,7 +159,17 @@ export class HeadSceneRenderer {
     const neckWire = new THREE.Mesh(neckGeo, wireMat);
     neckWire.position.copy(OCCLUDER_NECK_POS);
     neckWire.renderOrder = 1;
-    this.occluderDebugGroup.add(skullFill, neckFill, skullWire, neckWire);
+    const earLeftWire = new THREE.Mesh(earGeo, earDebugMat);
+    earLeftWire.position.copy(earLeftDepth.position);
+    earLeftWire.scale.copy(OCCLUDER_EAR_SCALE);
+    earLeftWire.rotation.copy(earLeftDepth.rotation);
+    earLeftWire.renderOrder = 1;
+    const earRightWire = new THREE.Mesh(earGeo, earDebugMat);
+    earRightWire.position.copy(earRightDepth.position);
+    earRightWire.scale.copy(OCCLUDER_EAR_SCALE);
+    earRightWire.rotation.copy(earRightDepth.rotation);
+    earRightWire.renderOrder = 1;
+    this.occluderDebugGroup.add(skullFill, neckFill, skullWire, neckWire, earLeftWire, earRightWire);
     this.occluderDebugGroup.visible = false;
     this.headAnchor.add(this.occluderDebugGroup);
 
@@ -189,6 +228,14 @@ export class HeadSceneRenderer {
   setCalibration(cal: HairCalibration): void {
     this.calibration = { ...cal };
     this.activeHair?.applyCalibration(this.calibration);
+  }
+
+  setAppearance(appearance: HairAppearanceOptions): void {
+    this.appearance = { ...appearance };
+  }
+
+  applyLighting(lighting: HairLightingState): void {
+    this.activeHair?.setLighting(lighting, this.appearance);
   }
 
   decomposeMatrix(matrixData: number[]): { sample: PoseSample; angles: HeadPoseAngles } | null {

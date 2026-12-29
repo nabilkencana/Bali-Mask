@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import type { HairAssetHandle, HairCalibration, MultiViewHairSpec } from "./types";
+import type { HairLightingState } from "../lighting";
+import type { HairAppearanceOptions, HairAssetHandle, HairCalibration, MultiViewHairSpec } from "./types";
 
 interface UvSpan {
   uCenter: number;
@@ -13,6 +14,7 @@ interface TopUvSpan extends UvSpan {
 
 interface MultiViewMetadata {
   id: string;
+  hairMedianRgb?: [number, number, number];
   views: {
     front: string;
     left: string;
@@ -68,6 +70,14 @@ const FRAGMENT_SHADER = /* glsl */ `
   uniform float uOpacity;
   uniform float uLayerAlpha;
   uniform float uBlendPower;
+
+  uniform float uTexMedianLum;
+  uniform float uLightExposure;
+  uniform vec3 uLightTint;
+  uniform float uLightDirX;
+  uniform vec3 uTargetHairColor;
+  uniform float uColorMatchStrength;
+  uniform float uBrightness;
 
   varying vec3 vLocalPos;
   varying vec3 vLocalNormal;
@@ -127,7 +137,18 @@ const FRAGMENT_SHADER = /* glsl */ `
     if (alpha < 0.025) discard;
 
     vec3 rgb = rgbSum / max(aWeighted, 1e-4);
-    gl_FragColor = vec4(rgb, alpha);
+
+    // Pertahankan detail helai dari tekstur sambil menyamakan warna dasar & cahaya ruangan.
+    float texLum = max(dot(rgb, vec3(0.2126, 0.7152, 0.0722)), 0.001);
+    float detailRatio = clamp(texLum / max(uTexMedianLum, 0.05), 0.35, 2.25);
+    vec3 roomLit = rgb * uLightTint * uLightExposure;
+    vec3 hairMatched = uTargetHairColor * mix(detailRatio, pow(detailRatio, 0.85), 0.45);
+
+    float dirShade = 1.0 + uLightDirX * clamp(n.x, -1.0, 1.0) * 0.24;
+    float topShade = mix(0.86, 1.08, clamp(n.y * 0.5 + 0.5, 0.0, 1.0));
+    rgb = mix(roomLit, hairMatched, uColorMatchStrength) * dirShade * topShade * uBrightness;
+
+    gl_FragColor = vec4(clamp(rgb, 0.0, 1.0), alpha);
   }
 `;
 
@@ -140,7 +161,6 @@ function createSculptedShellGeometry(extraTopVolume: number): THREE.BufferGeomet
     let y = pos.getY(i);
     let z = pos.getZ(i);
 
-    // Tambah sedikit volume pada mahkota dan poni agar siluet tidak rata seperti bola licin.
     const topMask = Math.max(0, Math.min(1, (y - 0.12) / 0.55));
     const frontLift = Math.max(0, z) * Math.max(0, Math.min(1, (y + 0.05) / 0.5));
     const radialPush = 1 + extraTopVolume * (topMask * 0.85 + frontLift * 0.25);
@@ -149,7 +169,6 @@ function createSculptedShellGeometry(extraTopVolume: number): THREE.BufferGeomet
     y *= 1 + extraTopVolume * topMask;
     z *= radialPush;
 
-    // Sedikit bentuk tekstur halus pada permukaan puncak untuk memecah siluet rata.
     if (extraTopVolume > 0 && topMask > 0.2) {
       const tuft = Math.sin(x * 13.0) * Math.cos(z * 11.0) * 0.018 * topMask;
       y += tuft;
@@ -197,6 +216,10 @@ export async function loadMultiViewHairAsset(spec: MultiViewHairSpec): Promise<H
     loadTexture(loader, `${spec.basePath}/${meta.views.top}`),
   ]);
 
+  const medianRgb = meta.hairMedianRgb ?? [47, 43, 39];
+  const texMedianLum =
+    (0.2126 * medianRgb[0] + 0.7152 * medianRgb[1] + 0.0722 * medianRgb[2]) / 255;
+
   const textures = [tFront, tLeft, tBack, tRight, tTop];
   const makeMaterial = (layerAlpha: number) =>
     new THREE.ShaderMaterial({
@@ -223,6 +246,13 @@ export async function loadMultiViewHairAsset(spec: MultiViewHairSpec): Promise<H
         uOpacity: { value: 1 },
         uLayerAlpha: { value: layerAlpha },
         uBlendPower: { value: 3.4 },
+        uTexMedianLum: { value: texMedianLum },
+        uLightExposure: { value: 1 },
+        uLightTint: { value: new THREE.Vector3(1, 1, 1) },
+        uLightDirX: { value: 0 },
+        uTargetHairColor: { value: new THREE.Vector3(medianRgb[0] / 255, medianRgb[1] / 255, medianRgb[2] / 255) },
+        uColorMatchStrength: { value: 0.78 },
+        uBrightness: { value: 1 },
       },
     });
 
@@ -234,13 +264,14 @@ export async function loadMultiViewHairAsset(spec: MultiViewHairSpec): Promise<H
   const innerMesh = new THREE.Mesh(innerGeo, innerMat);
   innerMesh.renderOrder = 2;
 
-  // Lapisan luar memberi sedikit kedalaman volume hanya pada puncak & poni tanpa melebarkan area fade.
   const outerGeo = createSculptedShellGeometry(0.065);
   const outerMat = makeMaterial(0.45);
   const outerMesh = new THREE.Mesh(outerGeo, outerMat);
   outerMesh.renderOrder = 3;
 
   group.add(innerMesh, outerMesh);
+
+  const materials = [innerMat, outerMat];
 
   const applyCalibration = (cal: HairCalibration) => {
     group.scale.set(
@@ -253,9 +284,32 @@ export async function loadMultiViewHairAsset(spec: MultiViewHairSpec): Promise<H
 
   const setOpacity = (opacity: number) => {
     const clamped = Math.max(0, Math.min(1, opacity));
-    innerMat.uniforms.uOpacity.value = clamped;
-    outerMat.uniforms.uOpacity.value = clamped;
+    for (const mat of materials) {
+      mat.uniforms.uOpacity.value = clamped;
+    }
     group.visible = clamped > 0.01;
+  };
+
+  const setLighting = (lighting: HairLightingState, appearance: HairAppearanceOptions) => {
+    for (const mat of materials) {
+      mat.uniforms.uBrightness.value = appearance.brightness;
+      if (appearance.autoLighting) {
+        mat.uniforms.uLightExposure.value = lighting.exposure;
+        mat.uniforms.uLightTint.value.set(lighting.tint[0], lighting.tint[1], lighting.tint[2]);
+        mat.uniforms.uLightDirX.value = lighting.dirX;
+        mat.uniforms.uTargetHairColor.value.set(
+          lighting.targetHairRgb[0] / 255,
+          lighting.targetHairRgb[1] / 255,
+          lighting.targetHairRgb[2] / 255,
+        );
+        mat.uniforms.uColorMatchStrength.value = appearance.colorMatchStrength;
+      } else {
+        mat.uniforms.uLightExposure.value = 1;
+        mat.uniforms.uLightTint.value.set(1, 1, 1);
+        mat.uniforms.uLightDirX.value = 0;
+        mat.uniforms.uColorMatchStrength.value = 0;
+      }
+    }
   };
 
   const dispose = () => {
@@ -266,5 +320,5 @@ export async function loadMultiViewHairAsset(spec: MultiViewHairSpec): Promise<H
     for (const tex of textures) tex.dispose();
   };
 
-  return { id: spec.id, group, setOpacity, applyCalibration, dispose };
+  return { id: spec.id, group, setOpacity, applyCalibration, setLighting, dispose };
 }

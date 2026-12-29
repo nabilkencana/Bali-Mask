@@ -1,4 +1,5 @@
 import type * as THREE from "three";
+import type { HairLightingState } from "../lighting";
 
 export interface HairCalibration {
   scale: number;
@@ -16,6 +17,18 @@ export const DEFAULT_HAIR_CALIBRATION: HairCalibration = {
   depthScale: 1,
   offsetY: 0,
   offsetZ: 0,
+};
+
+export interface HairAppearanceOptions {
+  autoLighting: boolean;
+  colorMatchStrength: number;
+  brightness: number;
+}
+
+export const DEFAULT_HAIR_APPEARANCE: HairAppearanceOptions = {
+  autoLighting: true,
+  colorMatchStrength: 0.78,
+  brightness: 1.0,
 };
 
 export interface MultiViewHairSpec {
@@ -50,5 +63,6 @@ export interface HairAssetHandle {
   group: THREE.Group;
   setOpacity(opacity: number): void;
   applyCalibration(calibration: HairCalibration): void;
+  setLighting(lighting: HairLightingState, appearance: HairAppearanceOptions): void;
   dispose(): void;
 }

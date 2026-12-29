@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import type { GlbHairSpec, HairAssetHandle, HairCalibration } from "./types";
+import type { HairLightingState } from "../lighting";
+import type { GlbHairSpec, HairAppearanceOptions, HairAssetHandle, HairCalibration } from "./types";
 
 // Loader GLB modular disiapkan agar model hasil Meshy/Blender bisa dipasang tanpa mengubah renderer.
 export async function loadGlbHairAsset(spec: GlbHairSpec): Promise<HairAssetHandle> {
@@ -48,6 +49,18 @@ export async function loadGlbHairAsset(spec: GlbHairSpec): Promise<HairAssetHand
     root.visible = clamped > 0.01;
   };
 
+  const setLighting = (lighting: HairLightingState, appearance: HairAppearanceOptions) => {
+    for (const mat of materials) {
+      if (!("color" in mat) || !(mat.color instanceof THREE.Color)) continue;
+      if (!appearance.autoLighting) {
+        mat.color.setScalar(appearance.brightness);
+        continue;
+      }
+      const scale = lighting.exposure * appearance.brightness;
+      mat.color.setRGB(lighting.tint[0] * scale, lighting.tint[1] * scale, lighting.tint[2] * scale);
+    }
+  };
+
   const dispose = () => {
     const geos = new Set<THREE.BufferGeometry>();
     gltf.scene.traverse((obj) => {
@@ -59,5 +72,5 @@ export async function loadGlbHairAsset(spec: GlbHairSpec): Promise<HairAssetHand
     for (const mat of materials) mat.dispose();
   };
 
-  return { id: spec.id, group: root, setOpacity, applyCalibration, dispose };
+  return { id: spec.id, group: root, setOpacity, applyCalibration, setLighting, dispose };
 }

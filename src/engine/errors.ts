@@ -47,6 +47,16 @@ export function createHairLoadError(err: unknown): EngineErrorInfo {
   };
 }
 
+export function createSegmenterLoadError(err: unknown): EngineErrorInfo {
+  const detail = err instanceof Error && err.message ? err.message : "Gagal memuat model segmentasi rambut.";
+  return {
+    code: "segmenter-load-failed",
+    title: "Segmentasi rambut asli gagal dimuat",
+    message: detail,
+    hint: "Pastikan npm run setup:mediapipe sudah dijalankan sehingga public/models/selfie_multiclass_256x256.tflite tersedia.",
+  };
+}
+
 export function mapCameraError(err: unknown): EngineErrorInfo {
   const name = err instanceof DOMException ? err.name : err instanceof Error ? err.name : "";
 

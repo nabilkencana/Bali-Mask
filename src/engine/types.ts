@@ -1,4 +1,4 @@
-import type { HairCalibration } from "./hair/types";
+import type { HairAppearanceOptions, HairCalibration } from "./hair/types";
 
 export type EngineStatus = "idle" | "starting" | "running" | "error";
 
@@ -11,6 +11,7 @@ export type EngineErrorCode =
   | "camera-ended"
   | "webgl-unavailable"
   | "tracker-load-failed"
+  | "segmenter-load-failed"
   | "hair-load-failed"
   | "unknown";
 
@@ -29,6 +30,8 @@ export type HairLoadStatus = "idle" | "loading" | "ready" | "error";
 export interface DebugFlags {
   mirror: boolean;
   showHair: boolean;
+  removeOriginalHair: boolean;
+  showHairMask: boolean;
   showAxes: boolean;
   showWireframe: boolean;
   showOccluder: boolean;
@@ -45,6 +48,9 @@ export interface EngineTelemetry {
   status: EngineStatus;
   trackingStatus: TrackingStatus;
   trackingDelegate: TrackingDelegate;
+  segmenterStatus: TrackingStatus;
+  segmenterDelegate: TrackingDelegate;
+  hasBackgroundSnapshot: boolean;
   hairStatus: HairLoadStatus;
   activeHairId: string;
   faceDetected: boolean;
@@ -60,6 +66,7 @@ export interface EngineTelemetry {
   webglSupport: WebglSupport;
   debug: DebugFlags;
   calibration: HairCalibration;
+  appearance: HairAppearanceOptions;
   smoothingStrength: number;
   error: EngineErrorInfo | null;
 }
@@ -69,6 +76,7 @@ export interface MirrorEngineOptions {
   video: HTMLVideoElement;
   initialDebug?: Partial<DebugFlags>;
   initialCalibration?: Partial<HairCalibration>;
+  initialAppearance?: Partial<HairAppearanceOptions>;
   initialSmoothing?: number;
   onTelemetry: (telemetry: EngineTelemetry) => void;
 }
