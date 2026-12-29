@@ -4,10 +4,10 @@ import { FaceAutoFitter, measureUserFaceInHeadSpace, type MaskFitSpec } from "..
 import type { PoseSample } from "../src/engine/smoothing.ts";
 
 const FIT: MaskFitSpec = {
-  widthRatio: 0.84,
-  heightRatio: 0.85,
-  depthRatio: 0.2,
-  offsetYRatio: -0.01,
+  widthRatio: 0.94,
+  heightRatio: 0.94,
+  depthRatio: 0.21,
+  offsetYRatio: 0.0,
 };
 
 function makeLandmarks(faceWidthCm: number, faceHeightCm: number, distCm: number, aspect = 16 / 9) {
