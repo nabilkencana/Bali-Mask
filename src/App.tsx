@@ -1,7 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { DebugPanel } from "./components/DebugPanel";
 import { HAIR_CATALOG } from "./data/hairCatalog";
-import { DEFAULT_HAIR_CALIBRATION, type HairCalibration } from "./engine/hair/types";
+import {
+  DEFAULT_HAIR_APPEARANCE,
+  DEFAULT_HAIR_CALIBRATION,
+  type HairAppearanceOptions,
+  type HairCalibration,
+} from "./engine/hair/types";
 import { MirrorEngine } from "./engine/loop";
 import type { DebugFlags, EngineTelemetry } from "./engine/types";
 
@@ -9,6 +14,9 @@ const INITIAL_TELEMETRY: EngineTelemetry = {
   status: "idle",
   trackingStatus: "idle",
   trackingDelegate: null,
+  segmenterStatus: "idle",
+  segmenterDelegate: null,
+  hasBackgroundSnapshot: false,
   hairStatus: "idle",
   activeHairId: HAIR_CATALOG[0].id,
   faceDetected: false,
@@ -25,12 +33,15 @@ const INITIAL_TELEMETRY: EngineTelemetry = {
   debug: {
     mirror: true,
     showHair: true,
+    removeOriginalHair: true,
+    showHairMask: false,
     showAxes: false,
     showWireframe: false,
     showOccluder: false,
     showDepthArc: false,
   },
   calibration: DEFAULT_HAIR_CALIBRATION,
+  appearance: DEFAULT_HAIR_APPEARANCE,
   smoothingStrength: 0.55,
   error: null,
 };
@@ -39,9 +50,19 @@ export function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const engineRef = useRef<MirrorEngine | null>(null);
+  const countdownTimerRef = useRef<number | null>(null);
 
   const [telemetry, setTelemetry] = useState<EngineTelemetry>(INITIAL_TELEMETRY);
   const [panelOpen, setPanelOpen] = useState<boolean>(true);
+  const [captureCountdown, setCaptureCountdown] = useState<number | null>(null);
+
+  const cancelCaptureCountdown = () => {
+    if (countdownTimerRef.current !== null) {
+      window.clearInterval(countdownTimerRef.current);
+      countdownTimerRef.current = null;
+    }
+    setCaptureCountdown(null);
+  };
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -56,6 +77,7 @@ export function App() {
     engineRef.current = engine;
 
     return () => {
+      cancelCaptureCountdown();
       engine.dispose();
       engineRef.current = null;
     };
@@ -66,7 +88,27 @@ export function App() {
   };
 
   const handleStop = () => {
+    cancelCaptureCountdown();
     engineRef.current?.stop();
+  };
+
+  const handleStartCaptureBg = () => {
+    if (countdownTimerRef.current !== null) return;
+    let remaining = 3;
+    setCaptureCountdown(remaining);
+    countdownTimerRef.current = window.setInterval(() => {
+      remaining -= 1;
+      if (remaining <= 0) {
+        cancelCaptureCountdown();
+        engineRef.current?.captureBackground();
+      } else {
+        setCaptureCountdown(remaining);
+      }
+    }, 1000);
+  };
+
+  const handleClearBg = () => {
+    engineRef.current?.clearBackground();
   };
 
   const handleToggleDebug = <K extends keyof DebugFlags>(key: K, value: DebugFlags[K]) => {
@@ -75,6 +117,10 @@ export function App() {
 
   const handleChangeCalibration = (patch: Partial<HairCalibration>) => {
     engineRef.current?.setCalibration(patch);
+  };
+
+  const handleChangeAppearance = (patch: Partial<HairAppearanceOptions>) => {
+    engineRef.current?.setAppearance(patch);
   };
 
   const handleResetCalibration = () => {
@@ -90,9 +136,21 @@ export function App() {
   const hasAspect = telemetry.videoWidth > 0 && telemetry.videoHeight > 0;
 
   let statusBanner: { tone: "warning" | "info"; text: string } | null = null;
-  if (isRunning && !telemetry.error) {
-    if (telemetry.trackingStatus === "loading" || telemetry.hairStatus === "loading") {
-      statusBanner = { tone: "info", text: "Memuat model pelacakan wajah dan tekstur rambut lokal..." };
+  if (isRunning && captureCountdown !== null) {
+    statusBanner = {
+      tone: "info",
+      text: `Geser badan dari kamera untuk merekam latar kosong... ${captureCountdown}`,
+    };
+  } else if (isRunning && !telemetry.error) {
+    if (
+      telemetry.trackingStatus === "loading" ||
+      telemetry.segmenterStatus === "loading" ||
+      telemetry.hairStatus === "loading"
+    ) {
+      statusBanner = {
+        tone: "info",
+        text: "Memuat model pelacakan, segmentasi rambut asli, dan tekstur 3D lokal...",
+      };
     } else if (telemetry.trackingStatus === "ready" && !telemetry.faceDetected && !telemetry.poseHolding) {
       statusBanner = { tone: "warning", text: "Wajah tidak terdeteksi. Posisikan wajah menghadap kamera." };
     } else if (telemetry.isLowLight) {
@@ -111,7 +169,9 @@ export function App() {
             <h1 className="text-lg font-semibold tracking-tight text-[var(--text-primary)]">
               Cermin Gaya Rambut
             </h1>
-            <span className="text-xs text-[var(--text-secondary)]">Fase 2: French Crop 3D &amp; Kalibrasi</span>
+            <span className="text-xs text-[var(--text-secondary)]">
+              Fase 2.5: Ear Occluder, Hapus Rambut Asli &amp; Cahaya
+            </span>
           </div>
           <p className="text-xs text-[var(--text-secondary)]">
             Video diproses lokal di browser, tidak disimpan dan tidak dikirim ke server.
@@ -150,8 +210,8 @@ export function App() {
                 <div className="max-w-md">
                   <p className="text-base font-medium text-[var(--text-primary)]">Kamera belum dinyalakan</p>
                   <p className="mt-1 text-sm leading-relaxed text-[var(--text-secondary)]">
-                    Tahap ini memasang model rambut French Crop 3D (multi-sudut), smoothing One Euro Filter, tahan
-                    pose saat wajah hilang, serta slider kalibrasi kepala.
+                    Tahap ini menambahkan segmentasi rambut asli, penutup depth telinga, serta penyesuaian warna
+                    dan arah cahaya ruangan otomatis.
                   </p>
                 </div>
                 <button
@@ -266,8 +326,13 @@ export function App() {
         {panelOpen && (
           <DebugPanel
             telemetry={telemetry}
+            captureCountdown={captureCountdown}
+            onStartCaptureBg={handleStartCaptureBg}
+            onCancelCaptureBg={cancelCaptureCountdown}
+            onClearBg={handleClearBg}
             onToggleDebug={handleToggleDebug}
             onChangeCalibration={handleChangeCalibration}
+            onChangeAppearance={handleChangeAppearance}
             onResetCalibration={handleResetCalibration}
             onChangeSmoothing={handleChangeSmoothing}
           />

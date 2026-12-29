@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { HAIR_CATALOG } from "../data/hairCatalog";
-import type { HairCalibration } from "../engine/hair/types";
+import type { HairAppearanceOptions, HairCalibration } from "../engine/hair/types";
 import type {
   DebugFlags,
   EngineStatus,
@@ -11,8 +11,13 @@ import type {
 
 interface DebugPanelProps {
   telemetry: EngineTelemetry;
+  captureCountdown: number | null;
+  onStartCaptureBg: () => void;
+  onCancelCaptureBg: () => void;
+  onClearBg: () => void;
   onToggleDebug: <K extends keyof DebugFlags>(key: K, value: DebugFlags[K]) => void;
   onChangeCalibration: (patch: Partial<HairCalibration>) => void;
+  onChangeAppearance: (patch: Partial<HairAppearanceOptions>) => void;
   onResetCalibration: () => void;
   onChangeSmoothing: (strength: number) => void;
 }
@@ -43,36 +48,14 @@ const DEBUG_TOGGLES: ReadonlyArray<{
   label: string;
   hint: string;
 }> = [
-  {
-    key: "showHair",
-    label: "Rambut 3D",
-    hint: "Tampilkan atau sembunyikan model rambut untuk membandingkan pas di kepala.",
-  },
-  {
-    key: "mirror",
-    label: "Cermin horizontal (akhir)",
-    hint: "Flip hanya di tahap gambar akhir agar koordinat pelacakan tidak terbalik.",
-  },
-  {
-    key: "showWireframe",
-    label: "Wireframe wajah",
-    hint: "Garis jaring 478 titik MediaPipe.",
-  },
-  {
-    key: "showAxes",
-    label: "Sumbu XYZ",
-    hint: "X merah (kanan), Y hijau (atas), Z biru (maju).",
-  },
-  {
-    key: "showOccluder",
-    label: "Tampilkan head occluder",
-    hint: "Saat mati tetap menyembunyikan bagian belakang rambut.",
-  },
-  {
-    key: "showDepthArc",
-    label: "Benda uji kedalaman",
-    hint: "Busur emas dan titik merah di belakang kepala.",
-  },
+  { key: "showHair", label: "Rambut 3D", hint: "Tampilkan atau sembunyikan model rambut." },
+  { key: "removeOriginalHair", label: "Hapus rambut asli", hint: "Ganti piksel rambut asli dengan foto latar atau fallback." },
+  { key: "showHairMask", label: "Mask rambut asli (magenta)", hint: "Lihat area rambut asli yang dideteksi MediaPipe." },
+  { key: "mirror", label: "Cermin horizontal (akhir)", hint: "Flip hanya di tahap akhir agar koordinat tidak terbalik." },
+  { key: "showWireframe", label: "Wireframe wajah", hint: "Garis jaring 478 titik MediaPipe." },
+  { key: "showAxes", label: "Sumbu XYZ", hint: "X merah (kanan), Y hijau (atas), Z biru (maju)." },
+  { key: "showOccluder", label: "Tampilkan head & ear occluder", hint: "Biru: kepala dan leher. Kuning: pelindung telinga." },
+  { key: "showDepthArc", label: "Benda uji kedalaman", hint: "Busur emas dan titik merah di belakang kepala." },
 ];
 
 const CALIBRATION_SLIDERS: ReadonlyArray<{
@@ -83,18 +66,23 @@ const CALIBRATION_SLIDERS: ReadonlyArray<{
   step: number;
   format: (v: number) => string;
 }> = [
-  { key: "scale", label: "Skala umum", min: 0.75, max: 1.35, step: 0.01, format: (v) => `${v.toFixed(2)}x` },
-  { key: "widthScale", label: "Lebar samping", min: 0.8, max: 1.3, step: 0.01, format: (v) => `${v.toFixed(2)}x` },
-  { key: "heightScale", label: "Tinggi atas", min: 0.8, max: 1.3, step: 0.01, format: (v) => `${v.toFixed(2)}x` },
-  { key: "depthScale", label: "Kedalaman kepala", min: 0.8, max: 1.3, step: 0.01, format: (v) => `${v.toFixed(2)}x` },
-  { key: "offsetY", label: "Naik / turun", min: -4, max: 4, step: 0.1, format: (v) => `${v >= 0 ? "+" : ""}${v.toFixed(1)} cm` },
-  { key: "offsetZ", label: "Maju / mundur", min: -4, max: 4, step: 0.1, format: (v) => `${v >= 0 ? "+" : ""}${v.toFixed(1)} cm` },
+  { key: "scale", label: "Skala umum", min: 0.75, max: 1.4, step: 0.01, format: (v) => `${v.toFixed(2)}x` },
+  { key: "widthScale", label: "Lebar samping", min: 0.8, max: 1.35, step: 0.01, format: (v) => `${v.toFixed(2)}x` },
+  { key: "heightScale", label: "Tinggi atas", min: 0.8, max: 1.35, step: 0.01, format: (v) => `${v.toFixed(2)}x` },
+  { key: "depthScale", label: "Kedalaman kepala", min: 0.8, max: 1.35, step: 0.01, format: (v) => `${v.toFixed(2)}x` },
+  { key: "offsetY", label: "Naik / turun", min: -5, max: 5, step: 0.1, format: (v) => `${v >= 0 ? "+" : ""}${v.toFixed(1)} cm` },
+  { key: "offsetZ", label: "Maju / mundur", min: -5, max: 5, step: 0.1, format: (v) => `${v >= 0 ? "+" : ""}${v.toFixed(1)} cm` },
 ];
 
 export function DebugPanel({
   telemetry,
+  captureCountdown,
+  onStartCaptureBg,
+  onCancelCaptureBg,
+  onClearBg,
   onToggleDebug,
   onChangeCalibration,
+  onChangeAppearance,
   onResetCalibration,
   onChangeSmoothing,
 }: DebugPanelProps) {
@@ -115,13 +103,18 @@ export function DebugPanel({
     telemetry.trackingStatus === "ready" && telemetry.trackingDelegate
       ? `${TRACKING_LABEL[telemetry.trackingStatus]} (${telemetry.trackingDelegate})`
       : TRACKING_LABEL[telemetry.trackingStatus];
+  const segText =
+    telemetry.segmenterStatus === "ready" && telemetry.segmenterDelegate
+      ? `${TRACKING_LABEL[telemetry.segmenterStatus]} (${telemetry.segmenterDelegate})`
+      : TRACKING_LABEL[telemetry.segmenterStatus];
   const pose = telemetry.headPose;
+  const isCameraRunning = telemetry.status === "running";
 
   return (
     <aside
       id="debug-panel"
       aria-label="Panel kalibrasi dan debug"
-      className="w-full shrink-0 border border-[var(--border-subtle)] bg-[var(--surface-panel)] lg:w-80"
+      className="w-full shrink-0 border border-[var(--border-subtle)] bg-[var(--surface-panel)] lg:max-h-[calc(100vh-7rem)] lg:w-80 lg:overflow-y-auto"
     >
       <div role="tablist" aria-label="Kategori panel" className="grid grid-cols-2 border-b border-[var(--border-subtle)]">
         <button
@@ -158,81 +151,189 @@ export function DebugPanel({
 
       {tab === "calibration" && (
         <div id="panel-calibration" role="tabpanel" aria-labelledby="tab-calibration" className="p-3.5">
-          <div className="border-b border-[var(--border-subtle)] pb-3">
+          <div className="border-b border-[var(--border-subtle)] pb-2.5">
             <p className="text-xs text-[var(--text-secondary)]">Model aktif ({HAIR_STATUS_LABEL[telemetry.hairStatus]})</p>
             <p className="mt-0.5 text-sm font-semibold text-[var(--text-primary)]">{activeModel.name}</p>
-            <p className="mt-1 text-xs leading-snug text-[var(--text-secondary)]">{activeModel.summary}</p>
           </div>
 
-          <label
-            htmlFor="cal-show-hair"
-            className="mt-2 flex min-h-11 items-center justify-between gap-3 text-sm text-[var(--text-primary)]"
-          >
-            <span>Tampilkan rambut 3D</span>
-            <input
-              id="cal-show-hair"
-              type="checkbox"
-              checked={telemetry.debug.showHair}
-              onChange={(event) => onToggleDebug("showHair", event.target.checked)}
-              className="h-5 w-5 shrink-0 accent-[var(--accent)]"
-            />
-          </label>
-
-          <div className="mt-2 space-y-2.5 border-t border-[var(--border-subtle)] pt-3">
-            <div>
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <label htmlFor="slider-smoothing" className="text-[var(--text-primary)]">
-                  Kehalusan gerak (One Euro)
-                </label>
-                <span className="tabular-nums text-[var(--text-secondary)]">
-                  {Math.round(telemetry.smoothingStrength * 100)}%
-                </span>
-              </div>
+          <section aria-label="Penghapus rambut asli" className="border-b border-[var(--border-subtle)] py-2.5">
+            <label
+              htmlFor="cal-remove-hair"
+              className="flex min-h-11 items-center justify-between gap-3 text-sm text-[var(--text-primary)]"
+            >
+              <span>Hapus rambut asli</span>
               <input
-                id="slider-smoothing"
-                type="range"
-                min={0}
-                max={1}
-                step={0.05}
-                value={telemetry.smoothingStrength}
-                onChange={(event) => onChangeSmoothing(Number(event.target.value))}
-                className="mt-1.5 h-2 w-full accent-[var(--accent)]"
+                id="cal-remove-hair"
+                type="checkbox"
+                checked={telemetry.debug.removeOriginalHair}
+                onChange={(event) => onToggleDebug("removeOriginalHair", event.target.checked)}
+                className="h-5 w-5 shrink-0 accent-[var(--accent)]"
               />
+            </label>
+            <p className="text-xs leading-snug text-[var(--text-secondary)]">
+              {telemetry.hasBackgroundSnapshot
+                ? "Memakai foto latar ruanganmu untuk menutup sisa rambut asli."
+                : "Ambil foto latar kosong agar rambut asli yang menyembul tertutup dinding asli."}
+            </p>
+            <div className="mt-2 flex gap-2">
+              {captureCountdown !== null ? (
+                <button
+                  type="button"
+                  onClick={onCancelCaptureBg}
+                  className="min-h-11 flex-1 rounded border border-[var(--warning)] bg-[var(--surface-control)] px-3 py-2 text-xs font-medium text-[var(--warning)]"
+                >
+                  Geser dari kamera... ({captureCountdown}) Batal
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={!isCameraRunning}
+                  onClick={onStartCaptureBg}
+                  className="min-h-11 flex-1 rounded bg-[var(--accent)] px-3 py-2 text-xs font-semibold text-[var(--accent-ink)] transition-colors hover:bg-[var(--accent-hover)] disabled:opacity-50"
+                >
+                  {telemetry.hasBackgroundSnapshot ? "Ulang Latar Kosong" : "Ambil Latar Kosong (3 dtk)"}
+                </button>
+              )}
+              {telemetry.hasBackgroundSnapshot && captureCountdown === null && (
+                <button
+                  type="button"
+                  onClick={onClearBg}
+                  className="min-h-11 rounded border border-[var(--border-subtle)] bg-[var(--surface-control)] px-3 py-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[#2c3139]"
+                >
+                  Hapus
+                </button>
+              )}
             </div>
+          </section>
 
-            {CALIBRATION_SLIDERS.map((slider) => (
-              <div key={slider.key}>
+          <section aria-label="Pencahayaan dan warna rambut" className="border-b border-[var(--border-subtle)] py-2.5">
+            <label
+              htmlFor="cal-auto-light"
+              className="flex min-h-11 items-center justify-between gap-3 text-sm text-[var(--text-primary)]"
+            >
+              <span>Cahaya &amp; warna otomatis</span>
+              <input
+                id="cal-auto-light"
+                type="checkbox"
+                checked={telemetry.appearance.autoLighting}
+                onChange={(event) => onChangeAppearance({ autoLighting: event.target.checked })}
+                className="h-5 w-5 shrink-0 accent-[var(--accent)]"
+              />
+            </label>
+            <div className="mt-1 space-y-2">
+              <div>
                 <div className="flex items-center justify-between gap-2 text-xs">
-                  <label htmlFor={`slider-${slider.key}`} className="text-[var(--text-primary)]">
-                    {slider.label}
+                  <label htmlFor="slider-color-match" className="text-[var(--text-primary)]">
+                    Samakan warna rambut
                   </label>
                   <span className="tabular-nums text-[var(--text-secondary)]">
-                    {slider.format(telemetry.calibration[slider.key])}
+                    {Math.round(telemetry.appearance.colorMatchStrength * 100)}%
                   </span>
                 </div>
                 <input
-                  id={`slider-${slider.key}`}
+                  id="slider-color-match"
                   type="range"
-                  min={slider.min}
-                  max={slider.max}
-                  step={slider.step}
-                  value={telemetry.calibration[slider.key]}
-                  onChange={(event) =>
-                    onChangeCalibration({ [slider.key]: Number(event.target.value) })
-                  }
-                  className="mt-1.5 h-2 w-full accent-[var(--accent)]"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  disabled={!telemetry.appearance.autoLighting}
+                  value={telemetry.appearance.colorMatchStrength}
+                  onChange={(event) => onChangeAppearance({ colorMatchStrength: Number(event.target.value) })}
+                  className="mt-1 h-2 w-full accent-[var(--accent)] disabled:opacity-50"
                 />
               </div>
-            ))}
-          </div>
+              <div>
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <label htmlFor="slider-brightness" className="text-[var(--text-primary)]">
+                    Kecerahan rambut
+                  </label>
+                  <span className="tabular-nums text-[var(--text-secondary)]">
+                    {telemetry.appearance.brightness.toFixed(2)}x
+                  </span>
+                </div>
+                <input
+                  id="slider-brightness"
+                  type="range"
+                  min={0.5}
+                  max={1.5}
+                  step={0.02}
+                  value={telemetry.appearance.brightness}
+                  onChange={(event) => onChangeAppearance({ brightness: Number(event.target.value) })}
+                  className="mt-1 h-2 w-full accent-[var(--accent)]"
+                />
+              </div>
+            </div>
+          </section>
 
-          <button
-            type="button"
-            onClick={onResetCalibration}
-            className="mt-4 min-h-11 w-full rounded border border-[var(--border-subtle)] bg-[var(--surface-control)] px-3 py-2 text-sm font-medium text-[var(--text-primary)] transition-colors hover:bg-[#2c3139]"
-          >
-            Reset Kalibrasi
-          </button>
+          <section aria-label="Posisi dan ukuran rambut" className="pt-2">
+            <label
+              htmlFor="cal-show-hair"
+              className="flex min-h-11 items-center justify-between gap-3 text-sm text-[var(--text-primary)]"
+            >
+              <span>Tampilkan rambut 3D</span>
+              <input
+                id="cal-show-hair"
+                type="checkbox"
+                checked={telemetry.debug.showHair}
+                onChange={(event) => onToggleDebug("showHair", event.target.checked)}
+                className="h-5 w-5 shrink-0 accent-[var(--accent)]"
+              />
+            </label>
+
+            <div className="mt-1.5 space-y-2">
+              <div>
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <label htmlFor="slider-smoothing" className="text-[var(--text-primary)]">
+                    Kehalusan gerak (One Euro)
+                  </label>
+                  <span className="tabular-nums text-[var(--text-secondary)]">
+                    {Math.round(telemetry.smoothingStrength * 100)}%
+                  </span>
+                </div>
+                <input
+                  id="slider-smoothing"
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={telemetry.smoothingStrength}
+                  onChange={(event) => onChangeSmoothing(Number(event.target.value))}
+                  className="mt-1 h-2 w-full accent-[var(--accent)]"
+                />
+              </div>
+
+              {CALIBRATION_SLIDERS.map((slider) => (
+                <div key={slider.key}>
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <label htmlFor={`slider-${slider.key}`} className="text-[var(--text-primary)]">
+                      {slider.label}
+                    </label>
+                    <span className="tabular-nums text-[var(--text-secondary)]">
+                      {slider.format(telemetry.calibration[slider.key])}
+                    </span>
+                  </div>
+                  <input
+                    id={`slider-${slider.key}`}
+                    type="range"
+                    min={slider.min}
+                    max={slider.max}
+                    step={slider.step}
+                    value={telemetry.calibration[slider.key]}
+                    onChange={(event) => onChangeCalibration({ [slider.key]: Number(event.target.value) })}
+                    className="mt-1 h-2 w-full accent-[var(--accent)]"
+                  />
+                </div>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={onResetCalibration}
+              className="mt-3.5 min-h-11 w-full rounded border border-[var(--border-subtle)] bg-[var(--surface-control)] px-3 py-2 text-sm font-medium text-[var(--text-primary)] transition-colors hover:bg-[#2c3139]"
+            >
+              Reset Kalibrasi
+            </button>
+          </section>
         </div>
       )}
 
@@ -250,6 +351,18 @@ export function DebugPanel({
               </dd>
             </div>
             <div className="flex items-center justify-between gap-3 py-1.5">
+              <dt className="text-[var(--text-secondary)]">Segmentasi rambut</dt>
+              <dd className={telemetry.segmenterStatus === "error" ? "font-medium text-[var(--danger)]" : "font-medium text-[var(--text-primary)]"}>
+                {segText}
+              </dd>
+            </div>
+            <div className="flex items-center justify-between gap-3 py-1.5">
+              <dt className="text-[var(--text-secondary)]">Latar kosong</dt>
+              <dd className="font-medium text-[var(--text-primary)]">
+                {telemetry.hasBackgroundSnapshot ? "Tersimpan" : "Belum diambil"}
+              </dd>
+            </div>
+            <div className="flex items-center justify-between gap-3 py-1.5">
               <dt className="text-[var(--text-secondary)]">Aset rambut</dt>
               <dd className={telemetry.hairStatus === "error" ? "font-medium text-[var(--danger)]" : "font-medium text-[var(--text-primary)]"}>
                 {HAIR_STATUS_LABEL[telemetry.hairStatus]}
@@ -257,13 +370,7 @@ export function DebugPanel({
             </div>
             <div className="flex items-center justify-between gap-3 py-1.5">
               <dt className="text-[var(--text-secondary)]">Wajah / Pose</dt>
-              <dd
-                className={`font-medium ${
-                  telemetry.poseHolding
-                    ? "text-[var(--warning)]"
-                    : "text-[var(--text-primary)]"
-                }`}
-              >
+              <dd className={telemetry.poseHolding ? "font-medium text-[var(--warning)]" : "font-medium text-[var(--text-primary)]"}>
                 {telemetry.status === "running" && telemetry.trackingStatus === "ready"
                   ? telemetry.faceDetected
                     ? "Terdeteksi"
