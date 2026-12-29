@@ -5,10 +5,10 @@ Aturan ketat tim: **jangan mengarang** nama tokoh, cerita, watak, status sakral,
 | Topik / Tokoh | Klaim yang ingin ditulis | Sumber (buku / jurnal / museum / narasumber) | Status verifikasi |
 | --- | --- | --- | --- |
 | Status sakral vs pertunjukan tiap topeng terpilih | Belum ditulis | Perlu konfirmasi guru tari / budayawan Bali dan literatur tari Topeng Bali | Belum diverifikasi |
-| Topeng Rama (`topeng_rama.glb`) | Belum ditulis | Menunggu riset tim proposal / narasumber | Belum diverifikasi |
-| Topeng Ratu (`topeng_ratu.glb`) | Belum ditulis | Menunggu riset tim proposal / narasumber | Belum diverifikasi |
-| Topeng Patih Manis (`topeng_patih_manis.glb`) | Belum ditulis | Menunggu riset tim proposal / narasumber | Belum diverifikasi |
-| Topeng Raja Bedahulu (`topeng_raja_bedahulu.glb`) | Belum ditulis | Menunggu riset tim proposal / narasumber | Belum diverifikasi |
+| Topeng Rama (`topeng_rama.glb`) | Nama tokoh sesuai katalog `nusaheritage.id` ("Topeng Rama", epik Ramayana); detail cerita & status sakral belum ditulis | Sketchfab `https://sketchfab.com/3d-models/topeng-rama-0b218e78e88b4bf3a8ea19342198c632` (deskripsi kosong); perlu cek artikel `nusaheritage.id` & narasumber Bali | Nama & lisensi terverifikasi; cerita & status sakral belum diverifikasi |
+| Topeng Ratu (`topeng_ratu.glb`) | Nama tokoh sesuai katalog `nusaheritage.id` ("Topeng Ratu") | Sketchfab `https://sketchfab.com/3d-models/topeng-ratu-725b7c08b4bc4e89a4913b07ce553c89` | Nama & lisensi terverifikasi; cerita & status sakral belum diverifikasi |
+| Topeng Patih Manis (`topeng_patih_manis.glb`) | Nama tokoh sesuai katalog `nusaheritage.id` ("Topeng Patih Manis") | Sketchfab `https://sketchfab.com/3d-models/none-1f689e5fa6054cc7832b1fa5f1d117c5` | Nama terverifikasi; lisensi & cerita belum diverifikasi |
+| Topeng Raja Bedahulu (`topeng_raja_bedahulu.glb`) | Nama tokoh sesuai katalog `nusaheritage.id` ("Topeng Raja Bedahulu") | Sketchfab `https://sketchfab.com/3d-models/topeng-raja-bedahulu-1cfcf56485d341fab6a5ccb4f1007a11` | Nama & lisensi terverifikasi; cerita & status sakral belum diverifikasi |
 | Makna warna topeng Bali | Belum ditulis | Menunggu riset tim proposal / narasumber | Belum diverifikasi |
 | Referensi aplikasi serupa (AR Topeng Bali Android) | Aplikasi AR berbasis marker buku | `https://apkpure.com/ar-topeng-bali/com.Company.ARTopengBali` | Terverifikasi dari tautan referensi proyek |
 | Referensi aplikasi serupa (ARTopeng UNY) | Aplikasi AR topeng dengan marker di ikat kepala | `https://eprints.uny.ac.id/33052/` | Terverifikasi dari tautan referensi proyek |

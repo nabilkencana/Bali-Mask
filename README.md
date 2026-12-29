@@ -1,6 +1,6 @@
 # Cermin Topeng Bali (ITC 9.0)
 
-Website edukasi interaktif untuk mencoba dan mengenal topeng Bali secara **real-time** langsung di browser, tanpa instal aplikasi, tanpa marker, dan tanpa mengunggah video kamera ke server. Saat ini repository berada di **Fase 0 dan Fase 1: audit 17 aset GLB, izin kamera, pelacakan wajah 3D (`FaceLandmarker` + `jawOpen`), wireframe, sumbu XYZ, dan head occluder**.
+Website edukasi interaktif untuk mencoba dan mengenal topeng Bali secara **real-time** langsung di browser, tanpa instal aplikasi, tanpa marker, dan tanpa mengunggah video kamera ke server. Saat ini repository berada di **Fase 2: `Topeng Rama` 3D (`1,43 MB`, `41.999` tris, CC-BY 4.0 `nusaheritage.id`), kalibrasi tersimpan di `masks.json` + `localStorage`, One Euro smoothing, pencahayaan kamera ringan, dan head occluder**.
 
 *(Catatan: eksperimen prototipe gaya rambut sebelumnya diarsipkan pada branch Git `arsip-rambut`.)*
 
@@ -31,6 +31,8 @@ Buka URL lokal yang tampil di terminal menggunakan **Chrome** atau **Safari** (i
 - `src/components/`: panel debug (`DebugPanel.tsx`).
 - `public/masks/`: tempat topeng GLB yang **sudah terverifikasi lisensinya** dan sudah dioptimasi.
 - `scripts/audit-masks.py`: skrip audit GLB (read-only).
+- `scripts/convert-mask-material.py`: konversi `SpecGloss` ke PBR standar, resize tekstur 2K, dan welding *triangle soup*.
+- `public/masks/masks.json`: konfigurasi skala, offset, rotasi, dan kredit per topeng.
 - `docs/ASSETS.md`: tabel audit lengkap 17 aset GLB & status lisensi.
 - `docs/SOURCES.md`: sumber budaya dan edukasi terverifikasi (tanpa mengarang).
 - `docs/AI_LOG.md`: catatan jujur penggunaan AI.

@@ -10,16 +10,23 @@ Semua aset eksternal (runtime WASM, model ML, dan file 3D GLB) dicatat di sini. 
 | `face_landmarker.task` (float16) | `public/models/face_landmarker.task` | `https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task` | Apache-2.0 (Google AI Edge / MediaPipe) | Pelacakan wajah, matriks transformasi, dan 52 blendshape (`jawOpen`, dll.); sekitar 3,58 MiB |
 | `hand_landmarker.task` (float16) | `public/models/hand_landmarker.task` | `https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task` | Apache-2.0 (Google AI Edge / MediaPipe) | Disiapkan untuk Fase 3 (deteksi 2 tangan, oklusi, gestur tutup-buka) |
 
-## Audit 17 File GLB Topeng Bali (Asli di `Downloads`, Belum Dipindahkan ke `public/masks/`)
+## Aset Topeng Aktif (`public/masks/`, Sudah Terverifikasi & Dioptimasi)
+
+| Aset | Lokasi | Pembuat & Sumber | Lisensi | Ukuran & Segitiga | Catatan |
+| --- | --- | --- | --- | --- | --- |
+| Topeng Rama (`topeng_rama.glb`) | `public/masks/topeng_rama.glb` | **nusaheritage.id** (`@nusaheritage`) via [Sketchfab](https://sketchfab.com/3d-models/topeng-rama-0b218e78e88b4bf3a8ea19342198c632) | **CC Attribution (`CC-BY 4.0`)**, terverifikasi lewat Sketchfab API (`isDownloadable: true`, kredit wajib dicantumkan) | `1,43 MB` (`41.999` tris, `1` mesh, tekstur `2048x2048` JPEG) | Dioptimasi dari `13,58 MB` / `99.999` tris: konversi `SpecGloss` ke `pbrMetallicRoughness`, weld *triangle soup* (`299.897 -> 56.184` verts), normal halus baru, `gltf-transform simplify --ratio 0.42 --error 0.01`; metadata `copyright` ditanam di dalam GLB |
+
+## Audit 17 File GLB Topeng Bali (Asli di `Downloads`)
 
 Hasil audit dijalankan dengan `python3 scripts/audit-masks.py` dan pemeriksaan visual 3 sudut (`Front +Z`, `Side +X`, `Back -Z`).
 
 Temuan umum lintas semua 17 file:
-- **Generator:** `Sketchfab-16.25.0`. Field `copyright` di dalam file GLB **kosong** pada seluruh 17 file.
-- **Sumber / pembuat / lisensi:** `Sketchfab` (tautan halaman, nama pembuat, dan jenis lisensi CC0/CC-BY vs Standard **BELUM TERVERIFIKASI**). Konfirmasi dulu ke halaman unduhan Sketchfab sebelum menyalin ke `public/masks/`.
+- **Asal koleksi:** seluruh 17 file teridentifikasi sebagai unggahan **`nusaheritage.id` (`@nusaheritage`)** di Sketchfab (platform dokumentasi warisan budaya 3D Indonesia yang mendokumentasikan koleksi topeng Bali, termasuk koleksi *Rumah Topeng dan Wayang Setia Darma, Bali*).
+- **Lisensi terverifikasi lewat Sketchfab API:** `Topeng Rama`, `Topeng Ratu`, dan `Topeng Raja Bedahulu` berlisensi **CC Attribution (`CC-BY`, wajib kredit pembuat)**. 13 file lainnya juga tampil sebagai unggahan `nusaheritage` (`isDownloadable: true`), namun **tetap cek lisensi per model** di halaman Sketchfab sebelum menyalinnya ke `public/masks/`.
+- **Field `copyright` internal:** kosong pada file mentah Sketchfab; diisi ulang saat optimasi via `scripts/convert-mask-material.py`.
 - **Struktur mesh & rahang:** seluruh 17 file adalah hasil *photogrammetry scan* satu objek yang terpecah menjadi 5 sampai 12 sub-mesh (`Object_0..N`, `materialmerger.gles`). **Tidak ada rahang/mulut terpisah**, sehingga blendshape `jawOpen` hanya ditampilkan di Debug sampai ada topeng berahang terpisah.
 - **Lubang mata:** seluruh 16 topeng wajah tampak **tertutup/padat** dari sudut belakang (tekstur bola mata terproyeksi pada mesh padat, tanpa lubang tembus cahaya).
-- **Ekstensi material lama:** 13 file memakai **`KHR_materials_pbrSpecularGlossiness`** (sudah dihapus dari `GLTFLoader` Three.js modern `0.188.0`). Saat dipindahkan ke `public/masks/` nanti, wajib dikonversi ke `pbrMetallicRoughness`, tekstur dikecilkan ke maksimal 2K, dan jumlah segitiga diringankan ke bawah ~50 ribu (target beberapa MB per file).
+- **Ekstensi material lama:** 13 file memakai **`KHR_materials_pbrSpecularGlossiness`** (sudah dihapus dari `GLTFLoader` Three.js modern `0.188.0`). Saat dipindahkan ke `public/masks/`, wajib dikonversi ke `pbrMetallicRoughness`, tekstur dikecilkan ke maksimal 2K, dan jumlah segitiga diringankan ke bawah ~50 ribu (target beberapa MB per file).
 - **Transformasi root:** seluruh file memiliki matriks `Sketchfab_model` rotasi `-90°` pada sumbu X (Z-up ke Y-up). Kolom `Center` dan `Ukuran` di bawah adalah koordinat **world Y-up** setelah matriks root diterapkan; `Skala ~20 cm` adalah perkiraan awal `20 / ukuranY`.
 
 | Nama file | Tokoh (dari nama file, cek narasumber) | Ukuran (MB) | Segitiga | Mesh | Tekstur maks | Ekstensi material | Arah depan | Center world (X, Y, Z) | Ukuran world (X, Y, Z) | Skala ~20 cm | Lubang mata | Rahang terpisah | Kelayakan di wajah & catatan |
