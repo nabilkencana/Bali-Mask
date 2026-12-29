@@ -1,3 +1,4 @@
+import type { NormalizedLandmark } from "@mediapipe/tasks-vision";
 import {
   detectWebglSupport,
   isCameraApiAvailable,
@@ -8,15 +9,58 @@ import {
 import {
   createCameraEndedError,
   createCameraUnsupportedError,
+  createTrackerLoadError,
   createWebglUnavailableError,
   mapCameraError,
 } from "./errors";
-import type { EngineErrorInfo, EngineStatus, EngineTelemetry, MirrorEngineOptions, WebglSupport } from "./types";
+import { HeadSceneRenderer } from "./renderer";
+import { FACE_OVAL_CONNECTIONS, FACE_TESSELATION_CONNECTIONS, FaceTracker } from "./tracker";
+import type {
+  DebugFlags,
+  EngineErrorInfo,
+  EngineStatus,
+  EngineTelemetry,
+  HeadPoseAngles,
+  MirrorEngineOptions,
+  TrackingDelegate,
+  TrackingStatus,
+  WebglSupport,
+} from "./types";
 
 const FPS_WINDOW_SIZE = 30;
 const TELEMETRY_INTERVAL_MS = 250;
 const BRIGHTNESS_INTERVAL_MS = 500;
 const LOW_LIGHT_THRESHOLD = 55;
+
+const DEFAULT_DEBUG: DebugFlags = {
+  mirror: true,
+  showAxes: true,
+  showWireframe: true,
+  showOccluder: false,
+  showDepthArc: true,
+};
+
+function drawLandmarkConnections(
+  ctx: CanvasRenderingContext2D,
+  landmarks: NormalizedLandmark[],
+  connections: ReadonlyArray<{ start: number; end: number }>,
+  width: number,
+  height: number,
+  strokeStyle: string,
+  lineWidth: number,
+): void {
+  ctx.beginPath();
+  for (const { start, end } of connections) {
+    const a = landmarks[start];
+    const b = landmarks[end];
+    if (!a || !b) continue;
+    ctx.moveTo(a.x * width, a.y * height);
+    ctx.lineTo(b.x * width, b.y * height);
+  }
+  ctx.strokeStyle = strokeStyle;
+  ctx.lineWidth = lineWidth;
+  ctx.stroke();
+}
 
 export class MirrorEngine {
   private readonly canvas: HTMLCanvasElement;
@@ -27,13 +71,20 @@ export class MirrorEngine {
   private readonly sampleCtx: CanvasRenderingContext2D;
   private readonly webglSupport: WebglSupport;
 
+  private readonly tracker = new FaceTracker();
+  private renderer3d: HeadSceneRenderer | null = null;
+
   private stream: MediaStream | null = null;
   private rafId: number | null = null;
   private disposed = false;
   private startToken = 0;
 
   private status: EngineStatus = "idle";
-  private mirror: boolean;
+  private trackingStatus: TrackingStatus = "idle";
+  private trackingDelegate: TrackingDelegate = null;
+  private faceDetected = false;
+  private headPose: HeadPoseAngles | null = null;
+  private debug: DebugFlags;
   private error: EngineErrorInfo | null = null;
 
   private frameDeltas: number[] = [];
@@ -52,7 +103,7 @@ export class MirrorEngine {
     }
     this.ctx = ctx;
     this.video = options.video;
-    this.mirror = options.initialMirror ?? true;
+    this.debug = { ...DEFAULT_DEBUG, ...options.initialDebug };
     this.onTelemetry = options.onTelemetry;
 
     this.sampleCanvas = document.createElement("canvas");
@@ -102,11 +153,15 @@ export class MirrorEngine {
 
       if (!this.webglSupport) {
         this.error = createWebglUnavailableError();
+      } else {
+        this.ensureRenderer();
       }
 
       this.status = "running";
       this.emitTelemetry(true);
       this.scheduleNextFrame();
+
+      void this.initTracker(token);
     } catch (err) {
       if (this.disposed || token !== this.startToken) return;
       this.setError(mapCameraError(err));
@@ -117,16 +172,20 @@ export class MirrorEngine {
     this.startToken += 1;
     this.cancelLoop();
     this.releaseStream();
+    this.tracker.resetFrameCache();
     this.clearCanvas();
     this.resetMetrics();
+    this.faceDetected = false;
+    this.headPose = null;
     this.error = null;
     this.status = "idle";
     this.emitTelemetry(true);
   }
 
-  setMirror(enabled: boolean): void {
-    if (this.mirror === enabled) return;
-    this.mirror = enabled;
+  setDebugFlag<K extends keyof DebugFlags>(key: K, value: DebugFlags[K]): void {
+    if (this.debug[key] === value) return;
+    this.debug = { ...this.debug, [key]: value };
+    this.renderer3d?.setDebugFlags(this.debug);
     this.emitTelemetry(true);
   }
 
@@ -135,14 +194,54 @@ export class MirrorEngine {
     this.startToken += 1;
     this.cancelLoop();
     this.releaseStream();
+    this.tracker.dispose();
+    this.renderer3d?.dispose();
+    this.renderer3d = null;
+  }
+
+  private async initTracker(token: number): Promise<void> {
+    if (this.tracker.isReady) {
+      this.trackingStatus = "ready";
+      this.trackingDelegate = this.tracker.activeDelegate;
+      this.emitTelemetry(true);
+      return;
+    }
+
+    this.trackingStatus = "loading";
+    this.emitTelemetry(true);
+
+    try {
+      const delegate = await this.tracker.init();
+      if (this.disposed || token !== this.startToken) return;
+      this.trackingDelegate = delegate;
+      this.trackingStatus = "ready";
+      this.emitTelemetry(true);
+    } catch (err) {
+      if (this.disposed || token !== this.startToken) return;
+      this.trackingStatus = "error";
+      this.error = createTrackerLoadError(err);
+      this.emitTelemetry(true);
+    }
+  }
+
+  private ensureRenderer(): void {
+    if (!this.renderer3d) {
+      this.renderer3d = new HeadSceneRenderer(this.canvas.width, this.canvas.height);
+    } else {
+      this.renderer3d.resize(this.canvas.width, this.canvas.height);
+    }
+    this.renderer3d.setDebugFlags(this.debug);
   }
 
   private readonly handleTrackEnded = (): void => {
     if (this.disposed || this.status !== "running") return;
     this.cancelLoop();
     this.releaseStream();
+    this.tracker.resetFrameCache();
     this.clearCanvas();
     this.resetMetrics();
+    this.faceDetected = false;
+    this.headPose = null;
     this.setError(createCameraEndedError());
   };
 
@@ -192,6 +291,7 @@ export class MirrorEngine {
     if (vw > 0 && vh > 0 && (this.canvas.width !== vw || this.canvas.height !== vh)) {
       this.canvas.width = vw;
       this.canvas.height = vh;
+      this.renderer3d?.resize(vw, vh);
     }
   }
 
@@ -202,13 +302,52 @@ export class MirrorEngine {
     const { width, height } = this.canvas;
 
     if (this.video.readyState >= 2 && width > 0 && height > 0) {
-      // Mirror hanya diterapkan di komposit akhir agar koordinat pelacakan 3D tidak terbalik.
+      let landmarks: NormalizedLandmark[] | null = null;
+      let matrixData: number[] | null = null;
+
+      if (this.trackingStatus === "ready") {
+        const result = this.tracker.detect(this.video, now);
+        landmarks = result?.faceLandmarks?.[0] ?? null;
+        matrixData = result?.facialTransformationMatrixes?.[0]?.data ?? null;
+      }
+
+      this.faceDetected = landmarks !== null && matrixData !== null;
+      this.headPose = this.renderer3d ? this.renderer3d.updateAndRender(matrixData) : null;
+
+      // Video, wireframe 2D, dan layer WebGL 3D digambar dalam ruang koordinat mentah lalu di-mirror sekali di akhir.
       this.ctx.save();
-      if (this.mirror) {
+      if (this.debug.mirror) {
         this.ctx.translate(width, 0);
         this.ctx.scale(-1, 1);
       }
+
       this.ctx.drawImage(this.video, 0, 0, width, height);
+
+      if (this.debug.showWireframe && landmarks) {
+        drawLandmarkConnections(
+          this.ctx,
+          landmarks,
+          FACE_TESSELATION_CONNECTIONS,
+          width,
+          height,
+          "rgba(241, 243, 245, 0.28)",
+          1,
+        );
+        drawLandmarkConnections(
+          this.ctx,
+          landmarks,
+          FACE_OVAL_CONNECTIONS,
+          width,
+          height,
+          "rgba(125, 211, 252, 0.8)",
+          1.75,
+        );
+      }
+
+      if (this.renderer3d && matrixData) {
+        this.ctx.drawImage(this.renderer3d.domElement, 0, 0, width, height);
+      }
+
       this.ctx.restore();
     }
 
@@ -246,6 +385,10 @@ export class MirrorEngine {
 
     this.onTelemetry({
       status: this.status,
+      trackingStatus: this.trackingStatus,
+      trackingDelegate: this.trackingDelegate,
+      faceDetected: this.faceDetected,
+      headPose: this.headPose,
       fps: this.fps !== null ? Math.round(this.fps) : null,
       frameTimeMs: this.frameTimeMs !== null ? Number(this.frameTimeMs.toFixed(1)) : null,
       videoWidth: this.video.videoWidth,
@@ -253,7 +396,7 @@ export class MirrorEngine {
       brightness: this.brightness,
       isLowLight: this.brightness !== null && this.brightness < LOW_LIGHT_THRESHOLD,
       webglSupport: this.webglSupport,
-      mirror: this.mirror,
+      debug: this.debug,
       error: this.error,
     });
   }
