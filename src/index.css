@@ -1,0 +1,53 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+  --surface-canvas: #0f1113;
+  --surface-panel: #171a1e;
+  --surface-control: #22262c;
+  --border-subtle: #2f353d;
+  --text-primary: #f1f3f5;
+  --text-secondary: #b0b8c2;
+  --accent: #d4a64a;
+  --accent-hover: #e0b55d;
+  --accent-ink: #111315;
+  --danger: #f07b74;
+  --danger-bg: #2e1918;
+  --warning: #e6c36d;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+    background-color: var(--surface-canvas);
+    color: var(--text-primary);
+    font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+
+  button,
+  a[href],
+  summary,
+  select,
+  label[for],
+  input[type="checkbox"],
+  input[type="radio"] {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  select:disabled,
+  input:disabled {
+    cursor: not-allowed;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
