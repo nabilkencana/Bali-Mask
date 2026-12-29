@@ -1,10 +1,10 @@
 # Cermin Gaya Rambut Real-Time (ITC 9.0)
 
-Prototipe **uji rendering** untuk mencoba potongan rambut pria secara langsung dari kamera browser, tanpa upload foto dan tanpa mengirim video ke server. Saat ini repository berfokus pada **Fase 2.5: French Crop 3D, ear occluder (melindungi kuping asli), segmentasi & penghapus rambut asli (`selfie_multiclass_256x256.tflite` + foto latar kosong), serta penyesuaian cahaya & warna otomatis**.
+Prototipe **uji rendering** untuk mencoba potongan rambut pria secara langsung dari kamera browser, tanpa upload foto dan tanpa mengirim video ke server. Saat ini repository berfokus pada **Fase 2.5: preview rambut 3D (6 model *hair cards* GLB sementara + eksperimen French Crop multi-view Gemini), ear occluder (melindungi kuping asli), segmentasi & penghapus rambut asli (`selfie_multiclass_256x256.tflite` + foto latar kosong), serta penyesuaian cahaya & warna otomatis**.
 
 ## Teknologi
 - Vite 8 + React 19 + TypeScript 7 + Tailwind CSS 4
-- Three.js 0.188.0 (kamera FOV 63 derajat, head occluder, shader proyeksi 5 sudut & siap GLTFLoader)
+- Three.js 0.188.0 (kamera FOV 63 derajat, pencahayaan PBR `HemisphereLight`/`DirectionalLight` + ACESFilmic, head & ear occluder, `GLTFLoader` bercache dan shader proyeksi 5 sudut)
 - `@mediapipe/tasks-vision` 1.5.0 (WASM dan model disimpan lokal di `public/`, tidak bergantung CDN saat runtime)
 
 ## Cara Menjalankan
