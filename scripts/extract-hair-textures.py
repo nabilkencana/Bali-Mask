@@ -311,9 +311,9 @@ def extract_hair_set(in_dir: Path, out_dir: Path) -> None:
         "shellFit": {
             "rx": 9.25,
             "ry": 10.85,
-            "rz": 11.55,
+            "rz": 10.85,
             "centerY": 3.55,
-            "centerZ": -4.45,
+            "centerZ": -3.95,
         },
         "stats": stats,
     }

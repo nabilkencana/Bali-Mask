@@ -141,12 +141,13 @@ export class HairRemovalCompositor {
       const patch = this.patchImageData!;
       const debug = this.debugImageData!;
 
-      // Dilasi radius 1 pada 256x144 menelan pinggiran rambut tanpa mengikis area pelipis.
+      // Saat foto latar asli tersedia, pakai dilasi radius 2 agar helaian rambut yang nyangkut ikut hilang.
+      const rad = shouldPatch ? 2 : 1;
       for (let y = 0; y < mh; y += 1) {
         const row = y * mw;
         for (let x = 0; x < mw; x += 1) {
-          const x0 = Math.max(0, x - 1);
-          const x1 = Math.min(mw - 1, x + 1);
+          const x0 = Math.max(0, x - rad);
+          const x1 = Math.min(mw - 1, x + rad);
           let maxVal = 0;
           for (let xx = x0; xx <= x1; xx += 1) {
             const v = seg.hair[row + xx];
@@ -156,8 +157,8 @@ export class HairRemovalCompositor {
         }
       }
       for (let y = 0; y < mh; y += 1) {
-        const y0 = Math.max(0, y - 1);
-        const y1 = Math.min(mh - 1, y + 1);
+        const y0 = Math.max(0, y - rad);
+        const y1 = Math.min(mh - 1, y + rad);
         for (let x = 0; x < mw; x += 1) {
           let maxVal = 0;
           for (let yy = y0; yy <= y1; yy += 1) {
@@ -168,11 +169,11 @@ export class HairRemovalCompositor {
         }
       }
 
-      // Lindungi seluruh area tengkorak, pelipis, telinga, dan sisi belakang sesuai arah toleh (yaw).
+      // Saat foto latar asli dipakai, cukup lindungi area wajah & pipi agar sisa rambut belakang/tengkuk terhapus bersih.
       let faceCx = mw * 0.5;
-      let faceCy = mh * 0.42;
-      let faceRx = mw * 0.1;
-      let faceRy = mh * 0.18;
+      let faceCy = mh * 0.45;
+      let faceRx = mw * 0.08;
+      let faceRy = mh * 0.14;
       if (landmarks && landmarks.length > 454) {
         const leftEdge = landmarks[454];
         const rightEdge = landmarks[234];
@@ -181,11 +182,10 @@ export class HairRemovalCompositor {
         const yawShift = Math.max(-1, Math.min(1, yawDeg / 60));
         const rawW = Math.abs(leftEdge.x - rightEdge.x) * mw;
         const rawH = Math.abs(chin.y - topForehead.y) * mh;
-        // Saat menoleh, geser pusat perlindungan ke arah belakang kepala agar sisi belakang ikut terlindung.
-        faceCx = 0.5 * (leftEdge.x + rightEdge.x) * mw - yawShift * rawW * 0.28;
-        faceCy = (topForehead.y + rawH * 0.36 / mh) * mh;
-        faceRx = Math.max(14, rawW * (0.64 + Math.abs(yawShift) * 0.2));
-        faceRy = Math.max(16, rawH * 0.62);
+        faceCx = 0.5 * (leftEdge.x + rightEdge.x) * mw - yawShift * rawW * 0.08;
+        faceCy = (0.5 * (topForehead.y + chin.y) + 0.025) * mh;
+        faceRx = Math.max(10, rawW * 0.5);
+        faceRy = Math.max(12, rawH * 0.48);
       }
 
       const patchData = patch.data;
@@ -200,12 +200,11 @@ export class HairRemovalCompositor {
           const rawHair = seg.hair[i];
 
           if (shouldPatch && bgData) {
-            const softHair = Math.max(0, Math.min(1, (dilated[i] - 0.22) / 0.48));
+            const softHair = Math.max(0, Math.min(1, (dilated[i] - 0.18) / 0.44));
             const dx = (x - faceCx) / faceRx;
             const ellipDist = Math.hypot(dx, dy);
-            // Hanya ganti piksel rambut asli yang benar-benar menyembul di luar elips kepala.
-            const skullProtect = Math.max(0, Math.min(1, (1.08 - ellipDist) / 0.22));
-            const faceProtect = Math.max(seg.faceSkin[i], skullProtect);
+            const cheekProtect = Math.max(0, Math.min(1, (0.95 - ellipDist) / 0.18));
+            const faceProtect = Math.max(seg.faceSkin[i] * 0.9, cheekProtect);
             const alpha = softHair * (1 - faceProtect);
 
             if (alpha > 0.03) {

@@ -237,12 +237,6 @@ function sculptFrenchCropBase(geo: THREE.BufferGeometry): void {
       y = y * (1 - 0.09 * t * t) + frontSlope + 0.02 * t;
     }
 
-    // Perpanjang sedikit lekukan belakang kepala agar penuh saat user menoleh ke samping.
-    if (z < -0.15) {
-      const bz = (-z - 0.15) / 0.85;
-      z -= bz * 0.09 * Math.max(0, 1 - Math.abs(y) * 0.7);
-    }
-
     // Ratakan sedikit sisi dahi depan supaya poni tidak maju seperti topi.
     if (z > 0.5 && y > -0.15 && y < 0.65) {
       z = 0.5 + (z - 0.5) * 0.82;
