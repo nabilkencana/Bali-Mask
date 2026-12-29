@@ -20,8 +20,10 @@ export class HeadSceneRenderer {
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
   private readonly headAnchor: THREE.Group;
+  private readonly envTarget: THREE.WebGLRenderTarget;
   private readonly hemiLight: THREE.HemisphereLight;
   private readonly keyLight: THREE.DirectionalLight;
+  private readonly fillLight: THREE.DirectionalLight;
   private readonly rimLight: THREE.DirectionalLight;
   private readonly axesHelper: THREE.AxesHelper;
   private readonly occluderDebugGroup: THREE.Group;
@@ -54,21 +56,27 @@ export class HeadSceneRenderer {
     this.renderer.sortObjects = true;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.0;
+    this.renderer.toneMappingExposure = 0.96;
     this.domElement = this.renderer.domElement;
 
     this.scene = new THREE.Scene();
+    this.envTarget = this.createStudioEnvMap();
+    this.scene.environment = this.envTarget.texture;
+
     this.camera = new THREE.PerspectiveCamera(MEDIAPIPE_VERTICAL_FOV_DEG, safeW / safeH, 1, 2000);
     this.camera.position.set(0, 0, 0);
 
-    // Pencahayaan PBR ringan yang menyesuaikan warna dan kecerahan frame kamera.
-    this.hemiLight = new THREE.HemisphereLight(0xf3f6fa, 0x3b3532, 1.3);
+    // Pencahayaan 4 titik ringan (key mengikuti arah lampu kamera, fill lembut, rim belakang, dan hemi ruangan).
+    this.hemiLight = new THREE.HemisphereLight(0xf6f8fc, 0x261f19, 0.58);
     this.scene.add(this.hemiLight);
-    this.keyLight = new THREE.DirectionalLight(0xffffff, 1.45);
+    this.keyLight = new THREE.DirectionalLight(0xffffff, 1.65);
     this.keyLight.position.set(12, 20, 28);
     this.scene.add(this.keyLight);
-    this.rimLight = new THREE.DirectionalLight(0xd9e3f0, 0.45);
-    this.rimLight.position.set(-14, 10, -24);
+    this.fillLight = new THREE.DirectionalLight(0xfff1de, 0.38);
+    this.fillLight.position.set(-18, 4, 18);
+    this.scene.add(this.fillLight);
+    this.rimLight = new THREE.DirectionalLight(0xdce8f8, 0.65);
+    this.rimLight.position.set(-14, 12, -24);
     this.scene.add(this.rimLight);
 
     this.headAnchor = new THREE.Group();
@@ -182,9 +190,40 @@ export class HeadSceneRenderer {
     return this.camera.aspect;
   }
 
+  // Bangun peta pantulan studio prosedural (tanpa file HDR/CDN) agar pernis clearcoat berkilau tajam.
+  private createStudioEnvMap(): THREE.WebGLRenderTarget {
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    const envScene = new THREE.Scene();
+    envScene.background = new THREE.Color(0x0b0c0f);
+
+    const panels: Array<{ pos: [number, number, number]; scale: [number, number, number]; color: number; intensity: number }> = [
+      { pos: [0, 8, 2], scale: [9, 0.4, 7], color: 0xffffff, intensity: 3.0 },
+      { pos: [9, 3, 7], scale: [0.4, 6, 6], color: 0xfff3e0, intensity: 2.3 },
+      { pos: [-9, 2, 6], scale: [0.4, 5, 5], color: 0xdbeafe, intensity: 1.7 },
+      { pos: [0, 1, 10], scale: [5, 2.5, 0.4], color: 0xf8fafc, intensity: 0.9 },
+      { pos: [0, -7, 0], scale: [14, 0.5, 14], color: 0x261c15, intensity: 0.3 },
+    ];
+    const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+    const createdMats: THREE.MeshBasicMaterial[] = [];
+    for (const p of panels) {
+      const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(p.color).multiplyScalar(p.intensity) });
+      createdMats.push(mat);
+      const mesh = new THREE.Mesh(boxGeo, mat);
+      mesh.position.set(p.pos[0], p.pos[1], p.pos[2]);
+      mesh.scale.set(p.scale[0], p.scale[1], p.scale[2]);
+      envScene.add(mesh);
+    }
+
+    const target = pmrem.fromScene(envScene, 0.04);
+    boxGeo.dispose();
+    for (const m of createdMats) m.dispose();
+    pmrem.dispose();
+    return target;
+  }
+
   async setMask(entry: MaskCatalogEntry): Promise<void> {
     const token = ++this.maskLoadToken;
-    const handle = await loadMaskAsset(entry);
+    const handle = await loadMaskAsset(entry, this.renderer.capabilities.getMaxAnisotropy());
 
     if (token !== this.maskLoadToken) {
       handle.dispose();
@@ -207,16 +246,32 @@ export class HeadSceneRenderer {
 
   applyLighting(light: CameraLightSample | null): void {
     if (!light) {
-      this.hemiLight.intensity = 1.3;
-      this.keyLight.intensity = 1.45;
+      this.hemiLight.intensity = 0.58;
+      this.hemiLight.color.setRGB(0.96, 0.97, 0.99);
+      this.keyLight.intensity = 1.65;
+      this.keyLight.position.set(12, 20, 28);
       this.keyLight.color.setRGB(1, 1, 1);
-      this.rimLight.intensity = 0.45;
+      this.fillLight.intensity = 0.38;
+      this.rimLight.intensity = 0.65;
+      this.activeMask?.setEnvIntensity(0.85);
+      this.renderer.toneMappingExposure = 0.96;
       return;
     }
-    this.hemiLight.intensity = 1.25 * light.exposure;
-    this.keyLight.intensity = 1.45 * light.exposure;
+
+    const exp = light.exposure;
+    this.hemiLight.intensity = 0.55 * exp;
+    this.hemiLight.color.setRGB(light.tint[0], light.tint[1], light.tint[2]);
+
+    // Geser arah lampu utama mengikuti sisi terang wajah/ruangan pengguna agar kilau pernis ikut bergerak.
+    this.keyLight.intensity = 1.7 * exp;
+    this.keyLight.position.set(light.dirX * 28, 12 + light.dirY * 18, 26);
     this.keyLight.color.setRGB(light.tint[0], light.tint[1], light.tint[2]);
-    this.rimLight.intensity = 0.45 * light.exposure;
+
+    this.fillLight.intensity = 0.36 * exp;
+    this.fillLight.position.set(-light.dirX * 20, 4, 18);
+    this.rimLight.intensity = 0.65 * exp;
+    this.activeMask?.setEnvIntensity(0.75 + 0.28 * exp);
+    this.renderer.toneMappingExposure = 0.88 + 0.14 * exp;
   }
 
   decomposeMatrix(matrixData: number[]): { sample: PoseSample; angles: HeadPoseAngles } | null {
@@ -305,6 +360,8 @@ export class HeadSceneRenderer {
       }
     });
 
+    this.scene.environment = null;
+    this.envTarget.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
   }

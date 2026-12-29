@@ -110,7 +110,7 @@ export class MirrorEngine {
   private poseOpacity = 0;
   private headPose: HeadPoseAngles | null = null;
   private jawOpen = 0;
-  private lightState: CameraLightSample = { exposure: 1, tint: [1, 1, 1] };
+  private lightState: CameraLightSample = { exposure: 1, tint: [1, 1, 1], dirX: 0.35, dirY: 0.4 };
   private debug: DebugFlags;
   private error: EngineErrorInfo | null = null;
 
@@ -295,28 +295,55 @@ export class MirrorEngine {
     let rSum = 0;
     let gSum = 0;
     let bSum = 0;
+    let leftLum = 0;
+    let rightLum = 0;
+    let topLum = 0;
+    let bottomLum = 0;
+    const halfW = w / 2;
+    const halfH = h / 2;
     const count = w * h;
-    for (let i = 0; i < data.length; i += 4) {
-      rSum += data[i];
-      gSum += data[i + 1];
-      bSum += data[i + 2];
+
+    for (let y = 0; y < h; y += 1) {
+      for (let x = 0; x < w; x += 1) {
+        const i = (y * w + x) * 4;
+        const r = data[i];
+        const g = data[i + 1];
+        const b = data[i + 2];
+        const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        rSum += r;
+        gSum += g;
+        bSum += b;
+        if (x < halfW) leftLum += lum;
+        else rightLum += lum;
+        if (y < halfH) topLum += lum;
+        else bottomLum += lum;
+      }
     }
+
     const avgR = rSum / count;
     const avgG = gSum / count;
     const avgB = bSum / count;
-    const lum = 0.2126 * avgR + 0.7152 * avgG + 0.0722 * avgB;
+    const avgLum = Math.max(20, 0.2126 * avgR + 0.7152 * avgG + 0.0722 * avgB);
     const avgAll = Math.max(16, (avgR + avgG + avgB) / 3);
 
-    const targetExp = clamp(lum / 140, 0.72, 1.25);
-    const targetTintR = clamp(avgR / avgAll, 0.88, 1.12);
-    const targetTintG = clamp(avgG / avgAll, 0.9, 1.1);
-    const targetTintB = clamp(avgB / avgAll, 0.88, 1.14);
+    const halfCount = count / 2;
+    const lrDiff = rightLum / halfCount - leftLum / halfCount;
+    const tbDiff = topLum / halfCount - bottomLum / halfCount;
 
-    const alpha = 0.25;
+    const targetExp = clamp(avgLum / 138, 0.78, 1.35);
+    const targetTintR = clamp(avgR / avgAll, 0.88, 1.14);
+    const targetTintG = clamp(avgG / avgAll, 0.9, 1.1);
+    const targetTintB = clamp(avgB / avgAll, 0.88, 1.16);
+    const targetDirX = clamp(lrDiff / Math.max(avgLum * 0.45, 22), -1, 1);
+    const targetDirY = clamp(tbDiff / Math.max(avgLum * 0.45, 22), -0.6, 1);
+
+    const alpha = 0.22;
     this.lightState.exposure += (targetExp - this.lightState.exposure) * alpha;
     this.lightState.tint[0] += (targetTintR - this.lightState.tint[0]) * alpha;
     this.lightState.tint[1] += (targetTintG - this.lightState.tint[1]) * alpha;
     this.lightState.tint[2] += (targetTintB - this.lightState.tint[2]) * alpha;
+    this.lightState.dirX += (targetDirX - this.lightState.dirX) * alpha;
+    this.lightState.dirY += (targetDirY - this.lightState.dirY) * alpha;
   }
 
   private ensureRenderer(): void {

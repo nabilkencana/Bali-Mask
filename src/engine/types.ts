@@ -45,6 +45,8 @@ export interface HeadPoseAngles {
 export interface CameraLightSample {
   exposure: number;
   tint: [number, number, number];
+  dirX: number;
+  dirY: number;
 }
 
 export interface AutoFitInfo {
