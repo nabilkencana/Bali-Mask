@@ -117,8 +117,6 @@ export class MirrorEngine {
   private gestureState: GestureState = "TERLIHAT";
   private coverProgress = 0;
   private gestureCount = 0;
-  private maskRevealed = true;
-  private revealAlpha = 1;
   private maskStatus: MaskLoadStatus = "idle";
   private activeMask: MaskCatalogEntry | null = null;
   private autoFitInfo: AutoFitInfo | null = null;
@@ -254,11 +252,6 @@ export class MirrorEngine {
     if (key === "autoLight") {
       this.renderer3d?.applyLighting(value ? this.lightState : null);
     }
-    this.emitTelemetry(true);
-  }
-
-  toggleMaskReveal(): void {
-    this.maskRevealed = !this.maskRevealed;
     this.emitTelemetry(true);
   }
 
@@ -533,18 +526,9 @@ export class MirrorEngine {
       this.gestureState = gestureOut.state;
       this.coverProgress = gestureOut.coverProgress;
       if (gestureOut.triggered) {
-        this.maskRevealed = !this.maskRevealed;
+        // Saat baru ada 1 topeng, topeng tetap terpasang; pergantian antar model diaktifkan di Fase 4.
         this.gestureCount += 1;
         this.emitTelemetry(true, now);
-      }
-
-      const dtMs = this.lastFrameTs !== null ? clamp(now - this.lastFrameTs, 1, 100) : 16.7;
-      const targetReveal = this.maskRevealed ? 1 : 0;
-      const revealStep = dtMs / 180;
-      if (this.revealAlpha < targetReveal) {
-        this.revealAlpha = Math.min(1, this.revealAlpha + revealStep);
-      } else if (this.revealAlpha > targetReveal) {
-        this.revealAlpha = Math.max(0, this.revealAlpha - revealStep);
       }
 
       const decomposed = this.renderer3d && matrixData ? this.renderer3d.decomposeMatrix(matrixData) : null;
@@ -553,11 +537,11 @@ export class MirrorEngine {
         this.headPose = decomposed.angles;
       }
 
-      const smoothed = this.smoother.update(decomposed?.sample ?? null, now, isNewFrame);
+      const handOverlapsFace = doesAnyHandOverlapFace(hands, this.gesture.faceBox);
+      const keepMaskHeld = handOverlapsFace || gestureOut.isCovering || gestureOut.state === "TERTUTUP";
+      const smoothed = this.smoother.update(decomposed?.sample ?? null, now, isNewFrame, keepMaskHeld);
       this.poseHolding = smoothed.isHolding;
       this.poseOpacity = smoothed.opacity;
-
-      const effectiveOpacity = smoothed.opacity * this.revealAlpha;
 
       if (!smoothed.pose) {
         this.headPose = null;
@@ -573,13 +557,7 @@ export class MirrorEngine {
           this.renderer3d.aspect,
           this.activeMask.fit,
         );
-        // Transisi skala lembut saat topeng baru muncul dari gestur buka tangan.
-        const popScale = 0.93 + 0.07 * this.revealAlpha;
-        this.renderer3d.applyAutoFit({
-          ...fit,
-          widthCm: fit.widthCm * popScale,
-          heightCm: fit.heightCm * popScale,
-        });
+        this.renderer3d.applyAutoFit(fit);
         this.autoFitInfo = {
           faceWidthCm: fit.userFaceWidthCm,
           faceHeightCm: fit.userFaceHeightCm,
@@ -591,9 +569,8 @@ export class MirrorEngine {
         this.renderer3d.applyLighting(this.debug.autoLight ? this.lightState : null);
       }
 
-      const rendered3d = this.renderer3d ? this.renderer3d.renderPose(smoothed.pose, effectiveOpacity) : false;
-      const maskVisible = rendered3d && this.debug.showMask && effectiveOpacity > 0.01;
-      const handOverlapsFace = doesAnyHandOverlapFace(hands, this.gesture.faceBox);
+      const rendered3d = this.renderer3d ? this.renderer3d.renderPose(smoothed.pose, smoothed.opacity) : false;
+      const maskVisible = rendered3d && this.debug.showMask && smoothed.opacity > 0.01;
       this.handOccluding = this.debug.handOcclusion && maskVisible && handOverlapsFace;
 
       // Mirror hanya diterapkan pada hasil komposit akhir agar koordinat 3D tetap akurat.
@@ -700,7 +677,7 @@ export class MirrorEngine {
       gestureState: this.gestureState,
       coverProgress: Number(this.coverProgress.toFixed(2)),
       gestureCount: this.gestureCount,
-      maskRevealed: this.maskRevealed,
+      maskRevealed: true,
       maskStatus: this.maskStatus,
       activeMask: this.activeMask,
       autoFit: this.autoFitInfo,

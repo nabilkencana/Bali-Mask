@@ -88,3 +88,21 @@ test("HeadPoseSmoother skips re-filtering duplicate webcam frames", () => {
   assert.equal(duplicate.pose.position.x, firstStep.pose.position.x);
   assert.equal(duplicate.pose.quaternion.y, firstStep.pose.quaternion.y);
 });
+
+test("HeadPoseSmoother keeps mask opaque and held while hand covers face", () => {
+  const smoother = new HeadPoseSmoother({ holdDurationMs: 240, fadeDurationMs: 360, fadeInDurationMs: 100 });
+  smoother.update(makePose(0, 0, -42), 0, true, false);
+  for (let t = 16; t <= 160; t += 16) {
+    smoother.update(makePose(0, 0, -42), t, true, false);
+  }
+
+  // Wajah hilang 1 detik karena tertutup tangan, tetapi keepHeld=true menjaga topeng tetap penuh (opacity 1).
+  const covered = smoother.update(null, 1160, true, true);
+  assert.ok(covered.pose !== null);
+  assert.equal(covered.opacity, 1);
+  assert.equal(covered.isHolding, true);
+
+  // Setelah tangan menjauh tanpa wajah muncul kembali, barulah topeng memudar normal.
+  const uncovered = smoother.update(null, 1180, true, false);
+  assert.ok(uncovered.opacity < 1);
+});

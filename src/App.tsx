@@ -82,10 +82,6 @@ export function App() {
     engineRef.current?.setDebugFlag(key, value);
   };
 
-  const handleToggleMaskReveal = () => {
-    engineRef.current?.toggleMaskReveal();
-  };
-
   const isRunning = telemetry.status === "running";
   const isStarting = telemetry.status === "starting";
   const hasAspect = telemetry.videoWidth > 0 && telemetry.videoHeight > 0;
@@ -101,12 +97,12 @@ export function App() {
     } else if (telemetry.handStatus === "error") {
       statusBanner = {
         tone: "warning",
-        text: "Pelacak tangan gagal dimuat. Pelacakan wajah tetap aktif dan tombol Pasang/Lepas Topeng tetap bisa dipakai.",
+        text: "Pelacak tangan gagal dimuat. Pelacakan wajah dan topeng tetap aktif.",
       };
     } else if (telemetry.gestureState === "TERTUTUP") {
       statusBanner = {
         tone: "info",
-        text: "Tangan menutup wajah. Buka tangan untuk memasang atau melepas topeng.",
+        text: "Tangan menutup wajah. Topeng tetap terpasang di belakang tangan dan oklusi dipertahankan.",
       };
     } else if (telemetry.trackingStatus === "ready" && !telemetry.faceDetected && !telemetry.poseHolding) {
       statusBanner = {
@@ -263,16 +259,6 @@ export function App() {
                   className="min-h-11 rounded bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-[var(--accent-ink)] transition-colors hover:bg-[var(--accent-hover)] disabled:opacity-60"
                 >
                   {isStarting ? "Menghubungkan..." : "Nyalakan Kamera"}
-                </button>
-              )}
-
-              {isRunning && (
-                <button
-                  type="button"
-                  onClick={handleToggleMaskReveal}
-                  className="min-h-11 rounded border border-[var(--accent)] bg-[var(--surface-panel)] px-4 py-2 text-sm font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--surface-control)]"
-                >
-                  {telemetry.maskRevealed ? "Lepas Topeng" : "Pasang Topeng"}
                 </button>
               )}
 

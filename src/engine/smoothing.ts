@@ -139,6 +139,7 @@ export interface HeadPoseSmootherOptions {
 
 export class HeadPoseSmoother {
   private readonly holdDurationMs: number;
+  private readonly maxOcclusionHoldMs = 3000;
   private readonly fadeDurationMs: number;
   private readonly fadeInDurationMs: number;
 
@@ -196,7 +197,7 @@ export class HeadPoseSmoother {
     this.opacity = 0;
   }
 
-  update(rawPose: PoseSample | null, nowMs: number, isNewSample = true): SmoothedPoseOutput {
+  update(rawPose: PoseSample | null, nowMs: number, isNewSample = true, keepHeld = false): SmoothedPoseOutput {
     const rawDtSec = this.lastTimestampMs === null ? 1 / 60 : (nowMs - this.lastTimestampMs) / 1000;
     const dtSec = Math.min(0.1, Math.max(0.001, rawDtSec));
     this.lastTimestampMs = nowMs;
@@ -208,11 +209,13 @@ export class HeadPoseSmoother {
       }
 
       const lostMs = Math.max(0, nowMs - this.lastSeenMs);
-      if (lostMs <= this.holdDurationMs) {
+      // Saat tangan masih menutupi wajah, tahan topeng tetap penuh di belakang tangan agar oklusi tidak putus.
+      const effectiveHoldMs = keepHeld ? this.maxOcclusionHoldMs : this.holdDurationMs;
+      if (lostMs <= effectiveHoldMs) {
         return { pose: this.lastPose, opacity: this.opacity, isHolding: true };
       }
 
-      const fadeProgress = (lostMs - this.holdDurationMs) / Math.max(1, this.fadeDurationMs);
+      const fadeProgress = (lostMs - effectiveHoldMs) / Math.max(1, this.fadeDurationMs);
       this.opacity = Math.max(0, 1 - fadeProgress);
       if (this.opacity <= 0) {
         this.lastPose = null;

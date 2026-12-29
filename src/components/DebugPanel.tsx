@@ -151,7 +151,7 @@ export function DebugPanel({ telemetry, onToggleDebug }: DebugPanelProps) {
         <div className="flex items-center justify-between gap-3 py-1.5">
           <dt className="text-[var(--text-secondary)]">Status topeng</dt>
           <dd className="font-medium text-[var(--text-primary)]">
-            {telemetry.maskRevealed ? "Terpasang" : "Terlepas"}
+            {telemetry.handOccluding ? "Tertutup tangan" : "Terpasang"}
           </dd>
         </div>
         <div className="flex items-center justify-between gap-3 py-1.5">
