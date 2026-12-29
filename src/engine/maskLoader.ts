@@ -282,15 +282,13 @@ export async function loadMaskAsset(entry: MaskCatalogEntry, maxAnisotropy = 4):
   alignedBox.getCenter(rawCenter);
   alignedBox.getSize(rawSize);
 
-  const safeW = Math.max(rawSize.x, 1e-4);
   const safeH = Math.max(rawSize.y, 1e-4);
-  const safeD = Math.max(rawSize.z, 1e-4);
-  const depthPerHeight = safeD / safeH;
 
+  // Gunakan skala seragam (1 / safeH di semua sumbu) agar proporsi asli topeng tidak pernah gepeng atau melebar.
   const unitGroup = new THREE.Group();
   alignedPivot.position.set(-rawCenter.x, -rawCenter.y, -rawCenter.z);
   unitGroup.add(alignedPivot);
-  unitGroup.scale.set(1 / safeW, 1 / safeH, depthPerHeight / safeD);
+  unitGroup.scale.setScalar(1 / safeH);
 
   const upgradedMap = new Map<THREE.Material, THREE.MeshPhysicalMaterial>();
   const oldMaterials = new Set<THREE.Material>();
@@ -333,7 +331,8 @@ export async function loadMaskAsset(entry: MaskCatalogEntry, maxAnisotropy = 4):
 
   const applyAutoFit = (fit: AutoFitResult) => {
     root.position.set(fit.centerX, fit.centerY, fit.centerZ);
-    root.scale.set(fit.widthCm, fit.heightCm, fit.heightCm);
+    // Skalakan X, Y, dan Z secara seragam mengikuti tinggi wajah asli pengguna agar bentuk ukiran tetap autentik.
+    root.scale.setScalar(fit.heightCm);
   };
 
   const setOpacity = (opacity: number) => {
