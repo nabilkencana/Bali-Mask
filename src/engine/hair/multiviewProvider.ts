@@ -40,8 +40,8 @@ interface MultiViewMetadata {
   };
 }
 
-// 8 lapis hair shell (base padat + 7 lapis tekstur berpuncak runcing) memberi volume 3D nyata.
-const VOLUME_SHELL_COUNT = 7;
+// 7 lapis shell (base padat + 6 lapis mahkota & belakang kepala) untuk volume halus yang realistis.
+const VOLUME_SHELL_COUNT = 6;
 
 const SHELL_VERTEX_SHADER = /* glsl */ `
   uniform float uShellLevel;
@@ -53,17 +53,17 @@ const SHELL_VERTEX_SHADER = /* glsl */ `
   void main() {
     vBasePos = position;
     vLocalNormal = normalize(normal);
-    // Ekstrusi volume fokus di mahkota & poni maju; area fade samping tetap menempel rapat.
-    float topZone = smoothstep(0.05, 0.55, position.y);
-    float forwardZone = smoothstep(-0.35, 0.75, position.z) * smoothstep(-0.08, 0.42, position.y);
-    float crownW = clamp(topZone * 0.92 + forwardZone * 0.35, 0.0, 1.0);
+    // Beri volume merata di mahkota atas dan belakang atas kepala; sisi fade tetap rapat ke kulit.
+    float topZone = smoothstep(0.08, 0.56, position.y);
+    float backCrown = smoothstep(0.15, -0.75, position.z) * smoothstep(-0.22, 0.25, position.y);
+    float crownW = clamp(topZone * 0.92 + backCrown * 0.48, 0.0, 1.0);
     vCrownWeight = crownW;
 
     vec3 extruded = position;
     float lift = uShellLevel * crownW;
-    extruded.x *= 1.0 + lift * 0.065;
-    extruded.y += lift * 0.14;
-    extruded.z += lift * (0.045 + smoothstep(-0.1, 0.9, position.z) * 0.09);
+    extruded.x *= 1.0 + lift * 0.042;
+    extruded.y += lift * 0.072;
+    extruded.z += lift * (0.025 + smoothstep(-0.2, -0.9, position.z) * -0.055);
 
     gl_Position = projectionMatrix * modelViewMatrix * vec4(extruded, 1.0);
   }
@@ -171,97 +171,58 @@ const SHELL_FRAGMENT_SHADER = /* glsl */ `
     vec3 rgb = rgbSum / max(aWeighted, 1e-4);
     float texLum = max(dot(rgb, vec3(0.2126, 0.7152, 0.0722)), 0.001);
 
-    // Lapisan shell atas diukir menjadi gumpalan/helaian tajam searah tumbuhnya French Crop.
+    // Tekstur shell halus searah tumbuhnya French Crop (tidak runcing seperti duri).
     float shellMask = 1.0;
     if (uShellLevel > 0.01) {
-      if (vCrownWeight < 0.14) discard;
-      // Tarik pola noise searah depan-ke-belakang (sumbu Z) agar terlihat seperti helaian maju.
-      vec2 clumpCoord = vec2(p.x * 11.5, p.z * 4.8 - uShellLevel * 1.15);
-      float clump = valueNoise(clumpCoord) * 0.65 + valueNoise(clumpCoord * 2.3 + 4.1) * 0.35;
-      float detailBoost = clamp(texLum / max(uTexMedianLum, 0.05), 0.75, 1.35);
-      float lockHeight = clump * detailBoost * 0.92;
-      float threshold = uShellLevel * 0.88;
-      shellMask = smoothstep(threshold - 0.12, threshold + 0.14, lockHeight) * smoothstep(0.14, 0.42, vCrownWeight);
+      if (vCrownWeight < 0.12) discard;
+      vec2 clumpCoord = vec2(p.x * 16.5, p.z * 7.2 - uShellLevel * 0.75);
+      float clump = valueNoise(clumpCoord) * 0.62 + valueNoise(clumpCoord * 2.1 + 3.7) * 0.38;
+      float detailBoost = clamp(texLum / max(uTexMedianLum, 0.05), 0.8, 1.3);
+      float lockHeight = clump * detailBoost;
+      float threshold = uShellLevel * 0.78;
+      shellMask = smoothstep(threshold - 0.18, threshold + 0.18, lockHeight) * smoothstep(0.12, 0.42, vCrownWeight);
       if (shellMask < 0.06) discard;
     }
 
     float alpha = baseAlpha * shellMask * uOpacity;
     if (alpha < 0.03) discard;
 
-    // Ambient occlusion: akar (shell 0) lebih gelap agar celah antar jambul terlihat dalam & 3D.
-    float ao = uShellLevel <= 0.01 ? 0.72 : mix(0.68, 1.18, uShellLevel);
+    float ao = uShellLevel <= 0.01 ? 0.76 : mix(0.72, 1.15, uShellLevel);
 
-    float detailRatio = clamp(texLum / max(uTexMedianLum, 0.05), 0.35, 2.25);
+    float detailRatio = clamp(texLum / max(uTexMedianLum, 0.05), 0.38, 2.15);
     vec3 roomLit = rgb * uLightTint * uLightExposure;
     vec3 hairMatched = uTargetHairColor * mix(detailRatio, pow(detailRatio, 0.85), 0.45);
 
-    float dirShade = 1.0 + uLightDirX * clamp(n.x, -1.0, 1.0) * 0.25;
-    float topShade = mix(0.84, 1.12, clamp(n.y * 0.5 + 0.5, 0.0, 1.0));
+    float dirShade = 1.0 + uLightDirX * clamp(n.x, -1.0, 1.0) * 0.24;
+    float topShade = mix(0.84, 1.1, clamp(n.y * 0.5 + 0.5, 0.0, 1.0));
     rgb = mix(roomLit, hairMatched, uColorMatchStrength) * ao * dirShade * topShade * uBrightness;
 
     gl_FragColor = vec4(clamp(rgb, 0.0, 1.0), alpha);
   }
 `;
 
-// Kartu rambut 3D melengkung untuk membentuk siluet ujung poni & jambul atas yang tidak bulat.
-const CARD_VERTEX_SHADER = /* glsl */ `
+// Bayangan kontak lembut di dahi tepat di bawah poni agar rambut tampak menempel ke kulit.
+const SHADOW_VERTEX_SHADER = /* glsl */ `
   varying vec2 vUv;
-  varying float vHeight;
-  varying vec3 vNorm;
-
   void main() {
     vUv = uv;
-    vHeight = uv.y;
-    vNorm = normalize(normal);
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }
 `;
 
-const CARD_FRAGMENT_SHADER = /* glsl */ `
-  uniform sampler2D uTopTex;
+const SHADOW_FRAGMENT_SHADER = /* glsl */ `
   uniform float uOpacity;
-  uniform float uTexMedianLum;
-  uniform float uLightExposure;
-  uniform vec3 uLightTint;
-  uniform float uLightDirX;
-  uniform vec3 uTargetHairColor;
-  uniform float uColorMatchStrength;
-  uniform float uBrightness;
-  uniform vec2 uUvOffset;
-
   varying vec2 vUv;
-  varying float vHeight;
-  varying vec3 vNorm;
-
   void main() {
-    // Bentuk helaian meruncing dari pangkal lebar menuju ujung lancip alami.
-    float widthAtT = mix(0.48, 0.08, pow(vHeight, 1.35));
-    float edgeDist = abs(vUv.x - 0.5);
-    float blade = 1.0 - smoothstep(widthAtT * 0.55, widthAtT, edgeDist);
-    float tipFade = 1.0 - smoothstep(0.72, 1.0, vHeight);
-    float rootFade = smoothstep(0.0, 0.14, vHeight);
-
-    // Ambil tekstur serat asli dari top.png agar warna & alur helaian senada.
-    vec2 sampleUv = clamp(vec2(0.32 + vUv.x * 0.36 + uUvOffset.x, 0.25 + vHeight * 0.5 + uUvOffset.y), 0.15, 0.85);
-    vec4 tex = texture2D(uTopTex, sampleUv);
-    float strandNoise = 0.72 + 0.28 * sin(vUv.x * 46.0 + uUvOffset.x * 18.0);
-
-    float alpha = blade * tipFade * rootFade * tex.a * uOpacity * 0.92;
-    if (alpha < 0.05) discard;
-
-    float texLum = max(dot(tex.rgb, vec3(0.2126, 0.7152, 0.0722)), 0.001);
-    float detailRatio = clamp((texLum * strandNoise) / max(uTexMedianLum, 0.05), 0.4, 2.1);
-    vec3 roomLit = tex.rgb * uLightTint * uLightExposure;
-    vec3 hairMatched = uTargetHairColor * mix(detailRatio, pow(detailRatio, 0.82), 0.45);
-    float ao = mix(0.65, 1.18, vHeight);
-    float dirShade = 1.0 + uLightDirX * clamp(vNorm.x, -1.0, 1.0) * 0.22;
-
-    vec3 rgb = mix(roomLit, hairMatched, uColorMatchStrength) * ao * dirShade * uBrightness;
-    gl_FragColor = vec4(clamp(rgb, 0.0, 1.0), alpha);
+    float vFade = smoothstep(0.0, 0.45, vUv.y) * smoothstep(1.0, 0.65, vUv.y);
+    float hFade = smoothstep(0.0, 0.2, vUv.x) * smoothstep(1.0, 0.8, vUv.x);
+    float alpha = vFade * hFade * 0.26 * uOpacity;
+    if (alpha < 0.01) discard;
+    gl_FragColor = vec4(0.04, 0.04, 0.06, alpha);
   }
 `;
 
-// Ubah bola licin menjadi bentuk batok French Crop yang lebih kotak di sisi dan tinggi miring ke depan.
+// Bentuk dasar batok French Crop agar atas rata-miring rapi dan belakang membungkus penuh ke tengkuk.
 function sculptFrenchCropBase(geo: THREE.BufferGeometry): void {
   const pos = geo.getAttribute("position");
   for (let i = 0; i < pos.count; i += 1) {
@@ -269,19 +230,22 @@ function sculptFrenchCropBase(geo: THREE.BufferGeometry): void {
     let y = pos.getY(i);
     let z = pos.getZ(i);
 
-    // Sedikit ratakan puncak atas & pertegas sudut samping atas (siluet potongan barber pria).
-    if (y > 0.25) {
-      const t = (y - 0.25) / 0.75;
-      const sideFullness = 1 + 0.14 * t * (1 - t * 0.45);
-      x *= sideFullness;
-      // Angkat bagian depan atas sedikit lebih tinggi dibanding belakang mahkota.
-      const frontSlope = Math.max(-0.2, z) * 0.12 * t;
-      y = y * (1 - 0.06 * t * t) + frontSlope + 0.04 * t;
+    if (y > 0.22) {
+      const t = (y - 0.22) / 0.78;
+      x *= 1 + 0.12 * t * (1 - t * 0.42);
+      const frontSlope = Math.max(-0.25, z) * 0.09 * t;
+      y = y * (1 - 0.09 * t * t) + frontSlope + 0.02 * t;
     }
 
-    // Sedikit ratakan lengkungan depan dahi agar poni jatuh tegas seperti potongan French Crop.
-    if (z > 0.45 && y > -0.1 && y < 0.65) {
-      z = 0.45 + (z - 0.45) * 0.88;
+    // Perpanjang sedikit lekukan belakang kepala agar penuh saat user menoleh ke samping.
+    if (z < -0.15) {
+      const bz = (-z - 0.15) / 0.85;
+      z -= bz * 0.09 * Math.max(0, 1 - Math.abs(y) * 0.7);
+    }
+
+    // Ratakan sedikit sisi dahi depan supaya poni tidak maju seperti topi.
+    if (z > 0.5 && y > -0.15 && y < 0.65) {
+      z = 0.5 + (z - 0.5) * 0.82;
     }
 
     pos.setXYZ(i, x, y, z);
@@ -290,32 +254,16 @@ function sculptFrenchCropBase(geo: THREE.BufferGeometry): void {
 }
 
 function createCrownShellGeometry(): THREE.BufferGeometry {
-  // Hanya bangun belahan atas (phi/theta terbatas) agar 7 lapis tambahan tetap ringan.
-  const geo = new THREE.SphereGeometry(1, 34, 18, 0, Math.PI * 2, 0, Math.PI * 0.52);
+  const geo = new THREE.SphereGeometry(1, 36, 20, 0, Math.PI * 2, 0, Math.PI * 0.58);
   sculptFrenchCropBase(geo);
   return geo;
 }
 
-function createHairCardGeometry(): THREE.BufferGeometry {
-  const segs = 4;
-  const geo = new THREE.PlaneGeometry(0.24, 0.42, 1, segs);
-  const pos = geo.getAttribute("position");
-  for (let i = 0; i < pos.count; i += 1) {
-    const x = pos.getX(i);
-    const y = pos.getY(i);
-    const t = (y + 0.21) / 0.42;
-    // Geser pivot ke pangkal akar dan lengkungkan helai ke depan/bawah.
-    const archY = t * 0.36;
-    const archZ = Math.sin(t * Math.PI * 0.7) * 0.11 + t * t * 0.08;
-    pos.setXYZ(i, x, archY, archZ);
-  }
-  geo.computeVertexNormals();
+function createForeheadShadowGeometry(): THREE.BufferGeometry {
+  // Pita melengkung rapat di permukaan dahi tepat di bawah batas poni tanpa melayang di profil samping.
+  const geo = new THREE.CylinderGeometry(0.84, 0.85, 0.16, 28, 1, true, -Math.PI * 0.26, Math.PI * 0.52);
+  geo.translate(0, 0.26, -0.02);
   return geo;
-}
-
-function seededRand(seed: number): number {
-  const x = Math.sin(seed * 12.9898 + 78.233) * 43758.5453;
-  return x - Math.floor(x);
 }
 
 function loadTexture(loader: THREE.TextureLoader, url: string): Promise<THREE.Texture> {
@@ -358,7 +306,6 @@ export async function loadMultiViewHairAsset(spec: MultiViewHairSpec): Promise<H
 
   const textures = [tFront, tLeft, tBack, tRight, tTop];
   const shellMaterials: THREE.ShaderMaterial[] = [];
-  const cardMaterials: THREE.ShaderMaterial[] = [];
   const geometries: THREE.BufferGeometry[] = [];
 
   const makeShellMaterial = (shellLevel: number) => {
@@ -402,15 +349,28 @@ export async function loadMultiViewHairAsset(spec: MultiViewHairSpec): Promise<H
   const group = new THREE.Group();
   group.name = `hair-${spec.id}`;
 
-  // Base padat dengan bentuk French Crop kotak miring agar fade samping & garis leher utuh.
-  const baseGeo = new THREE.SphereGeometry(1, 48, 36);
+  const shadowGeo = createForeheadShadowGeometry();
+  geometries.push(shadowGeo);
+  const shadowMat = new THREE.ShaderMaterial({
+    vertexShader: SHADOW_VERTEX_SHADER,
+    fragmentShader: SHADOW_FRAGMENT_SHADER,
+    transparent: true,
+    depthTest: true,
+    depthWrite: false,
+    side: THREE.FrontSide,
+    uniforms: { uOpacity: { value: 1 } },
+  });
+  const shadowMesh = new THREE.Mesh(shadowGeo, shadowMat);
+  shadowMesh.renderOrder = 1.8;
+  group.add(shadowMesh);
+
+  const baseGeo = new THREE.SphereGeometry(1, 52, 38);
   sculptFrenchCropBase(baseGeo);
   geometries.push(baseGeo);
   const baseMesh = new THREE.Mesh(baseGeo, makeShellMaterial(0));
   baseMesh.renderOrder = 2;
   group.add(baseMesh);
 
-  // 7 lapis shell atas membentuk jambul & kedalaman 3D di seluruh puncak kepala.
   const crownGeo = createCrownShellGeometry();
   geometries.push(crownGeo);
   for (let i = 1; i <= VOLUME_SHELL_COUNT; i += 1) {
@@ -419,63 +379,6 @@ export async function loadMultiViewHairAsset(spec: MultiViewHairSpec): Promise<H
     shell.renderOrder = 2 + i * 0.1;
     group.add(shell);
   }
-
-  // 32 kartu rambut 3D melengkung di atas mahkota & barisan poni agar siluet pecah alami.
-  const cardGeo = createHairCardGeometry();
-  geometries.push(cardGeo);
-  const cardCount = 32;
-  for (let i = 0; i < cardCount; i += 1) {
-    const r1 = seededRand(i * 3.1 + 1);
-    const r2 = seededRand(i * 7.3 + 2);
-    const r3 = seededRand(i * 11.7 + 3);
-    const isFringe = i < 12;
-
-    const mat = new THREE.ShaderMaterial({
-      vertexShader: CARD_VERTEX_SHADER,
-      fragmentShader: CARD_FRAGMENT_SHADER,
-      transparent: true,
-      depthTest: true,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      uniforms: {
-        uTopTex: { value: tTop },
-        uOpacity: { value: 1 },
-        uTexMedianLum: { value: texMedianLum },
-        uLightExposure: { value: 1 },
-        uLightTint: { value: new THREE.Vector3(1, 1, 1) },
-        uLightDirX: { value: 0 },
-        uTargetHairColor: { value: new THREE.Vector3(medianRgb[0] / 255, medianRgb[1] / 255, medianRgb[2] / 255) },
-        uColorMatchStrength: { value: 0.78 },
-        uBrightness: { value: 1 },
-        uUvOffset: { value: new THREE.Vector2((r1 - 0.5) * 0.2, (r2 - 0.5) * 0.2) },
-      },
-    });
-    cardMaterials.push(mat);
-
-    const card = new THREE.Mesh(cardGeo, mat);
-    if (isFringe) {
-      // Barisan poni atas mengarah turun ke depan untuk memecah garis datar dahi.
-      const frac = (i / 11) * 2 - 1;
-      card.position.set(frac * 0.62, 0.52 + (1 - frac * frac) * 0.14, 0.68 - Math.abs(frac) * 0.24);
-      card.rotation.set(1.22 + (r2 - 0.5) * 0.22, frac * 0.35 + (r1 - 0.5) * 0.18, (r3 - 0.5) * 0.24);
-      card.scale.set(0.75 + r1 * 0.3, 0.75 + r2 * 0.3, 1);
-    } else {
-      // Jambul mahkota bertekstur maju agar siluet atas tidak terlihat bulat rata.
-      const idx = i - 12;
-      const row = Math.floor(idx / 5);
-      const col = (idx % 5) / 4 * 2 - 1;
-      const z = -0.35 + row * 0.28 + (r2 - 0.5) * 0.12;
-      const x = col * (0.68 - Math.abs(z) * 0.22) + (r1 - 0.5) * 0.12;
-      const y = Math.sqrt(Math.max(0.25, 1 - x * x * 0.7 - z * z * 0.6)) + 0.04;
-      card.position.set(x, y, z);
-      card.rotation.set(0.55 + row * 0.16 + (r3 - 0.5) * 0.28, (r1 - 0.5) * 0.5, (r2 - 0.5) * 0.35);
-      card.scale.set(0.9 + r2 * 0.35, 0.65 + r3 * 0.45, 1);
-    }
-    card.renderOrder = 3.2;
-    group.add(card);
-  }
-
-  const allMaterials = [...shellMaterials, ...cardMaterials];
 
   const applyCalibration = (cal: HairCalibration) => {
     group.scale.set(
@@ -488,14 +391,15 @@ export async function loadMultiViewHairAsset(spec: MultiViewHairSpec): Promise<H
 
   const setOpacity = (opacity: number) => {
     const clamped = Math.max(0, Math.min(1, opacity));
-    for (const mat of allMaterials) {
+    for (const mat of shellMaterials) {
       mat.uniforms.uOpacity.value = clamped;
     }
+    shadowMat.uniforms.uOpacity.value = clamped;
     group.visible = clamped > 0.01;
   };
 
   const setLighting = (lighting: HairLightingState, appearance: HairAppearanceOptions) => {
-    for (const mat of allMaterials) {
+    for (const mat of shellMaterials) {
       mat.uniforms.uBrightness.value = appearance.brightness;
       if (appearance.autoLighting) {
         mat.uniforms.uLightExposure.value = lighting.exposure;
@@ -518,7 +422,8 @@ export async function loadMultiViewHairAsset(spec: MultiViewHairSpec): Promise<H
 
   const dispose = () => {
     for (const geo of geometries) geo.dispose();
-    for (const mat of allMaterials) mat.dispose();
+    for (const mat of shellMaterials) mat.dispose();
+    shadowMat.dispose();
     for (const tex of textures) tex.dispose();
   };
 

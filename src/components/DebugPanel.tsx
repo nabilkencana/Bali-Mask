@@ -174,8 +174,8 @@ export function DebugPanel({
             </label>
             <p className="text-xs leading-snug text-[var(--text-secondary)]">
               {telemetry.hasBackgroundSnapshot
-                ? "Memakai foto latar ruanganmu untuk menutup sisa rambut asli."
-                : "Ambil foto latar kosong agar rambut asli yang menyembul tertutup dinding asli."}
+                ? "Memakai foto dinding asli untuk menghapus rambut asli di luar kepala."
+                : "Tekan Ambil Latar Kosong dulu agar rambut asli dihapus bersih tanpa bercak putih."}
             </p>
             <div className="mt-2 flex gap-2">
               {captureCountdown !== null ? (
@@ -386,6 +386,14 @@ export function DebugPanel({
               <dt className="text-[var(--text-secondary)]">Sudut (Y/P/R)</dt>
               <dd className="tabular-nums font-medium text-[var(--text-primary)]">
                 {pose ? `${pose.yaw}° / ${pose.pitch}° / ${pose.roll}°` : "-"}
+              </dd>
+            </div>
+            <div className="flex items-center justify-between gap-3 py-1.5">
+              <dt className="text-[var(--text-secondary)]">Depan / belakang</dt>
+              <dd className="tabular-nums font-medium text-[var(--text-primary)]">
+                {telemetry.skullCoverage
+                  ? `+${telemetry.skullCoverage.frontCm} / ${telemetry.skullCoverage.backCm} cm`
+                  : "-"}
               </dd>
             </div>
             <div className="flex items-center justify-between gap-3 py-1.5">

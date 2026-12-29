@@ -309,11 +309,11 @@ def extract_hair_set(in_dir: Path, out_dir: Path) -> None:
         },
         # Dimensi awal shell rambut dalam satuan cm relatif terhadap pusat kepala MediaPipe.
         "shellFit": {
-            "rx": 9.15,
-            "ry": 11.4,
-            "rz": 10.95,
-            "centerY": 4.45,
-            "centerZ": -3.5,
+            "rx": 9.25,
+            "ry": 10.85,
+            "rz": 11.55,
+            "centerY": 3.55,
+            "centerZ": -4.45,
         },
         "stats": stats,
     }

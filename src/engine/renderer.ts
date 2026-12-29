@@ -10,7 +10,7 @@ import {
 } from "./hair/types";
 import type { HairLightingState } from "./lighting";
 import type { PoseSample } from "./smoothing";
-import type { DebugFlags, HeadPoseAngles } from "./types";
+import type { DebugFlags, HeadPoseAngles, SkullCoverage } from "./types";
 
 // MediaPipe Canonical Face Model memakai kamera virtual dengan FOV vertikal 63 derajat (satuan cm).
 const MEDIAPIPE_VERTICAL_FOV_DEG = 63;
@@ -236,6 +236,16 @@ export class HeadSceneRenderer {
 
   applyLighting(lighting: HairLightingState): void {
     this.activeHair?.setLighting(lighting, this.appearance);
+  }
+
+  getSkullCoverage(): SkullCoverage | null {
+    if (!this.activeHair) return null;
+    const zCenter = this.activeHair.group.position.z;
+    const zHalf = this.activeHair.group.scale.z;
+    return {
+      frontCm: Number((zCenter + zHalf).toFixed(1)),
+      backCm: Number((zCenter - zHalf).toFixed(1)),
+    };
   }
 
   decomposeMatrix(matrixData: number[]): { sample: PoseSample; angles: HeadPoseAngles } | null {

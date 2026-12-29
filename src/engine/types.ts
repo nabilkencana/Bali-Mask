@@ -44,6 +44,11 @@ export interface HeadPoseAngles {
   roll: number;
 }
 
+export interface SkullCoverage {
+  frontCm: number;
+  backCm: number;
+}
+
 export interface EngineTelemetry {
   status: EngineStatus;
   trackingStatus: TrackingStatus;
@@ -58,6 +63,7 @@ export interface EngineTelemetry {
   poseHolding: boolean;
   hairOpacity: number;
   headPose: HeadPoseAngles | null;
+  skullCoverage: SkullCoverage | null;
   fps: number | null;
   frameTimeMs: number | null;
   videoWidth: number;

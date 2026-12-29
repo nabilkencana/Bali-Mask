@@ -24,6 +24,7 @@ const INITIAL_TELEMETRY: EngineTelemetry = {
   poseHolding: false,
   hairOpacity: 0,
   headPose: null,
+  skullCoverage: null,
   fps: null,
   frameTimeMs: null,
   videoWidth: 0,

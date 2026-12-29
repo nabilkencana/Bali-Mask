@@ -506,6 +506,7 @@ export class MirrorEngine {
             height,
             segFrame,
             landmarks,
+            this.headPose?.yaw ?? 0,
             applyPatch,
             this.debug.showHairMask,
           );
@@ -585,6 +586,7 @@ export class MirrorEngine {
       poseHolding: this.poseHolding,
       hairOpacity: Number(this.hairOpacity.toFixed(2)),
       headPose: this.headPose,
+      skullCoverage: this.renderer3d?.getSkullCoverage() ?? null,
       fps: this.fps !== null ? Math.round(this.fps) : null,
       frameTimeMs: this.frameTimeMs !== null ? Number(this.frameTimeMs.toFixed(1)) : null,
       videoWidth: this.video.videoWidth,
