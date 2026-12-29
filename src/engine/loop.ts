@@ -343,7 +343,7 @@ export class MirrorEngine {
     const lrDiff = rightLum / halfCount - leftLum / halfCount;
     const tbDiff = topLum / halfCount - bottomLum / halfCount;
 
-    const targetExp = clamp(centerLum / 155, 0.72, 1.05);
+    const targetExp = clamp(centerLum / 145, 0.78, 1.08);
     const targetTintR = clamp(avgR / avgAll, 0.88, 1.12);
     const targetTintG = clamp(avgG / avgAll, 0.9, 1.08);
     const targetTintB = clamp(avgB / avgAll, 0.88, 1.14);

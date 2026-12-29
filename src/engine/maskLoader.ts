@@ -47,8 +47,181 @@ export async function loadMaskCatalog(): Promise<MaskCatalogEntry[]> {
   return data.masks;
 }
 
-// Konversi ke MeshPhysicalMaterial berpernis (clearcoat) agar topeng kayu Bali terlihat mengkilap dan tajam.
-function upgradeToLacquerMaterial(source: THREE.Material, maxAnisotropy: number): THREE.MeshPhysicalMaterial {
+interface GeneratedDetailMaps {
+  normalMap: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+  metalnessMap: THREE.CanvasTexture;
+  clearcoatRoughnessMap: THREE.CanvasTexture;
+}
+
+// Bangun peta detail PBR (normal ukiran, kasar/halus per area, dan kilau emas) dari tekstur warna topeng.
+// Dikerjakan sekali di canvas lokal saat model dimuat sehingga tetap ringan di 60 FPS tanpa file tambahan.
+function buildDetailMaps(sourceMap: THREE.Texture, maxAnisotropy: number): GeneratedDetailMaps | null {
+  const img = sourceMap.image as (HTMLImageElement | ImageBitmap | HTMLCanvasElement | undefined);
+  if (!img || typeof document === "undefined") return null;
+
+  const size = 1024;
+  const srcCanvas = document.createElement("canvas");
+  srcCanvas.width = size;
+  srcCanvas.height = size;
+  const srcCtx = srcCanvas.getContext("2d", { willReadFrequently: true });
+  if (!srcCtx) return null;
+
+  srcCtx.drawImage(img as CanvasImageSource, 0, 0, size, size);
+  const src = srcCtx.getImageData(0, 0, size, size).data;
+  const total = size * size;
+  const lum = new Float32Array(total);
+  const smoothLum = new Float32Array(total);
+
+  const roughCanvas = document.createElement("canvas");
+  roughCanvas.width = size;
+  roughCanvas.height = size;
+  const roughCtx = roughCanvas.getContext("2d");
+  const metalCanvas = document.createElement("canvas");
+  metalCanvas.width = size;
+  metalCanvas.height = size;
+  const metalCtx = metalCanvas.getContext("2d");
+  const coatCanvas = document.createElement("canvas");
+  coatCanvas.width = size;
+  coatCanvas.height = size;
+  const coatCtx = coatCanvas.getContext("2d");
+  const normCanvas = document.createElement("canvas");
+  normCanvas.width = size;
+  normCanvas.height = size;
+  const normCtx = normCanvas.getContext("2d");
+  if (!roughCtx || !metalCtx || !coatCtx || !normCtx) return null;
+
+  const roughImg = roughCtx.createImageData(size, size);
+  const metalImg = metalCtx.createImageData(size, size);
+  const coatImg = coatCtx.createImageData(size, size);
+  const normImg = normCtx.createImageData(size, size);
+
+  for (let i = 0; i < total; i += 1) {
+    const p = i * 4;
+    const r = src[p] / 255;
+    const g = src[p + 1] / 255;
+    const b = src[p + 2] / 255;
+    const l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    lum[i] = l;
+
+    // Deteksi kasar zona material dari warna asli: ornamen emas, cat bibir merah, celah gelap, dan kayu hijau.
+    const isGold = r > g * 1.04 && g > b * 1.3 && r > 0.28 && r - b > 0.14;
+    const isRed = !isGold && r > g * 1.35 && r > b * 1.3 && r > 0.2;
+    const isDark = l < 0.15;
+
+    let roughness = 0.42;
+    let metalness = 0.0;
+    let coatRough = 0.16;
+
+    if (isGold) {
+      roughness = 0.22;
+      metalness = 0.72;
+      coatRough = 0.1;
+    } else if (isRed) {
+      roughness = 0.28;
+      metalness = 0.0;
+      coatRough = 0.12;
+    } else if (isDark) {
+      roughness = 0.76;
+      metalness = 0.0;
+      coatRough = 0.62;
+    }
+
+    const rByte = Math.round(roughness * 255);
+    const mByte = Math.round(metalness * 255);
+    const cByte = Math.round(coatRough * 255);
+    roughImg.data[p] = rByte;
+    roughImg.data[p + 1] = rByte;
+    roughImg.data[p + 2] = rByte;
+    roughImg.data[p + 3] = 255;
+
+    metalImg.data[p] = mByte;
+    metalImg.data[p + 1] = mByte;
+    metalImg.data[p + 2] = mByte;
+    metalImg.data[p + 3] = 255;
+
+    coatImg.data[p] = cByte;
+    coatImg.data[p + 1] = cByte;
+    coatImg.data[p + 2] = cByte;
+    coatImg.data[p + 3] = 255;
+  }
+
+  // Haluskan sedikit sebelum Sobel supaya noise kompresi JPEG tidak berubah jadi bintik normal.
+  for (let y = 0; y < size; y += 1) {
+    const ym = y > 0 ? y - 1 : 0;
+    const yp = y < size - 1 ? y + 1 : size - 1;
+    for (let x = 0; x < size; x += 1) {
+      const xm = x > 0 ? x - 1 : 0;
+      const xp = x < size - 1 ? x + 1 : size - 1;
+      const sum =
+        lum[ym * size + xm] + 2 * lum[ym * size + x] + lum[ym * size + xp] +
+        2 * lum[y * size + xm] + 4 * lum[y * size + x] + 2 * lum[y * size + xp] +
+        lum[yp * size + xm] + 2 * lum[yp * size + x] + lum[yp * size + xp];
+      smoothLum[y * size + x] = sum / 16;
+    }
+  }
+
+  const strength = 2.6;
+  for (let y = 0; y < size; y += 1) {
+    const ym = y > 0 ? y - 1 : 0;
+    const yp = y < size - 1 ? y + 1 : size - 1;
+    for (let x = 0; x < size; x += 1) {
+      const xm = x > 0 ? x - 1 : 0;
+      const xp = x < size - 1 ? x + 1 : size - 1;
+      const tl = smoothLum[ym * size + xm];
+      const t = smoothLum[ym * size + x];
+      const tr = smoothLum[ym * size + xp];
+      const l = smoothLum[y * size + xm];
+      const r = smoothLum[y * size + xp];
+      const bl = smoothLum[yp * size + xm];
+      const b = smoothLum[yp * size + x];
+      const br = smoothLum[yp * size + xp];
+
+      const dx = (tr + 2 * r + br - (tl + 2 * l + bl)) * strength;
+      const dy = (bl + 2 * b + br - (tl + 2 * t + tr)) * strength;
+      const dz = 1.0;
+      const invLen = 1 / Math.hypot(dx, dy, dz);
+
+      const p = (y * size + x) * 4;
+      normImg.data[p] = Math.round((-dx * invLen * 0.5 + 0.5) * 255);
+      normImg.data[p + 1] = Math.round((dy * invLen * 0.5 + 0.5) * 255);
+      normImg.data[p + 2] = Math.round((dz * invLen * 0.5 + 0.5) * 255);
+      normImg.data[p + 3] = 255;
+    }
+  }
+
+  roughCtx.putImageData(roughImg, 0, 0);
+  metalCtx.putImageData(metalImg, 0, 0);
+  coatCtx.putImageData(coatImg, 0, 0);
+  normCtx.putImageData(normImg, 0, 0);
+
+  const aniso = Math.min(8, Math.max(1, maxAnisotropy));
+  const configure = (canvas: HTMLCanvasElement) => {
+    const tex = new THREE.CanvasTexture(canvas);
+    // Samakan flipY dan pembungkus UV dengan tekstur glTF asli agar peta detail tidak terbalik.
+    tex.flipY = sourceMap.flipY;
+    tex.wrapS = sourceMap.wrapS;
+    tex.wrapT = sourceMap.wrapT;
+    tex.colorSpace = THREE.NoColorSpace;
+    tex.anisotropy = aniso;
+    tex.needsUpdate = true;
+    return tex;
+  };
+
+  return {
+    normalMap: configure(normCanvas),
+    roughnessMap: configure(roughCanvas),
+    metalnessMap: configure(metalCanvas),
+    clearcoatRoughnessMap: configure(coatCanvas),
+  };
+}
+
+// Konversi ke MeshPhysicalMaterial berpernis dengan detail ukiran, perbedaan kilau kayu vs emas vs celah gelap.
+function upgradeToLacquerMaterial(
+  source: THREE.Material,
+  maxAnisotropy: number,
+  extraTextures: Set<THREE.Texture>,
+): THREE.MeshPhysicalMaterial {
   const src = source as THREE.MeshStandardMaterial;
   const map = src.map ?? null;
   if (map) {
@@ -57,20 +230,29 @@ function upgradeToLacquerMaterial(source: THREE.Material, maxAnisotropy: number)
     map.needsUpdate = true;
   }
 
+  const detail = !src.normalMap && map ? buildDetailMaps(map, maxAnisotropy) : null;
+  if (detail) {
+    extraTextures.add(detail.normalMap);
+    extraTextures.add(detail.roughnessMap);
+    extraTextures.add(detail.metalnessMap);
+    extraTextures.add(detail.clearcoatRoughnessMap);
+  }
+
   return new THREE.MeshPhysicalMaterial({
     name: src.name || "mask_lacquer",
     color: src.color ? src.color.clone() : new THREE.Color(0xffffff),
     map,
-    normalMap: src.normalMap ?? null,
-    // Pakai ulang tekstur diffuse sebagai micro-bump agar ukiran kayu dan ornamen emas menangkap kilap.
-    bumpMap: map,
-    bumpScale: map ? 0.055 : 0,
-    roughness: 0.48,
-    metalness: 0.0,
-    clearcoat: 0.68,
-    clearcoatRoughness: 0.14,
-    reflectivity: 0.55,
-    envMapIntensity: 0.42,
+    normalMap: src.normalMap ?? detail?.normalMap ?? null,
+    normalScale: new THREE.Vector2(0.85, 0.85),
+    roughnessMap: detail?.roughnessMap ?? null,
+    roughness: detail ? 1.0 : 0.42,
+    metalnessMap: detail?.metalnessMap ?? null,
+    metalness: detail ? 1.0 : 0.0,
+    clearcoat: 0.76,
+    clearcoatRoughnessMap: detail?.clearcoatRoughnessMap ?? null,
+    clearcoatRoughness: detail ? 1.0 : 0.16,
+    reflectivity: 0.62,
+    envMapIntensity: 0.68,
     side: THREE.DoubleSide,
     transparent: false,
     depthWrite: true,
@@ -124,7 +306,7 @@ export async function loadMaskAsset(entry: MaskCatalogEntry, maxAnisotropy = 4):
       const cached = upgradedMap.get(srcMat);
       if (cached) return cached;
       oldMaterials.add(srcMat);
-      const phys = upgradeToLacquerMaterial(srcMat, maxAnisotropy);
+      const phys = upgradeToLacquerMaterial(srcMat, maxAnisotropy, textures);
       if (phys.map) textures.add(phys.map);
       if (phys.normalMap) textures.add(phys.normalMap);
       upgradedMap.set(srcMat, phys);
