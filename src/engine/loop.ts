@@ -295,12 +295,18 @@ export class MirrorEngine {
     let rSum = 0;
     let gSum = 0;
     let bSum = 0;
+    let centerCount = 0;
+    let fullLumSum = 0;
     let leftLum = 0;
     let rightLum = 0;
     let topLum = 0;
     let bottomLum = 0;
     const halfW = w / 2;
     const halfH = h / 2;
+    const minCX = w * 0.25;
+    const maxCX = w * 0.75;
+    const minCY = h * 0.15;
+    const maxCY = h * 0.85;
     const count = w * h;
 
     for (let y = 0; y < h; y += 1) {
@@ -310,9 +316,14 @@ export class MirrorEngine {
         const g = data[i + 1];
         const b = data[i + 2];
         const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-        rSum += r;
-        gSum += g;
-        bSum += b;
+        fullLumSum += lum;
+        // Ambil warna dan terang dari area tengah (lokasi wajah) supaya tembok putih latar tidak membuat topeng silau.
+        if (x >= minCX && x <= maxCX && y >= minCY && y <= maxCY) {
+          rSum += r;
+          gSum += g;
+          bSum += b;
+          centerCount += 1;
+        }
         if (x < halfW) leftLum += lum;
         else rightLum += lum;
         if (y < halfH) topLum += lum;
@@ -320,20 +331,22 @@ export class MirrorEngine {
       }
     }
 
-    const avgR = rSum / count;
-    const avgG = gSum / count;
-    const avgB = bSum / count;
-    const avgLum = Math.max(20, 0.2126 * avgR + 0.7152 * avgG + 0.0722 * avgB);
+    const safeCenter = Math.max(1, centerCount);
+    const avgR = rSum / safeCenter;
+    const avgG = gSum / safeCenter;
+    const avgB = bSum / safeCenter;
+    const centerLum = Math.max(20, 0.2126 * avgR + 0.7152 * avgG + 0.0722 * avgB);
+    const avgLum = Math.max(20, fullLumSum / count);
     const avgAll = Math.max(16, (avgR + avgG + avgB) / 3);
 
     const halfCount = count / 2;
     const lrDiff = rightLum / halfCount - leftLum / halfCount;
     const tbDiff = topLum / halfCount - bottomLum / halfCount;
 
-    const targetExp = clamp(avgLum / 138, 0.78, 1.35);
-    const targetTintR = clamp(avgR / avgAll, 0.88, 1.14);
-    const targetTintG = clamp(avgG / avgAll, 0.9, 1.1);
-    const targetTintB = clamp(avgB / avgAll, 0.88, 1.16);
+    const targetExp = clamp(centerLum / 155, 0.72, 1.05);
+    const targetTintR = clamp(avgR / avgAll, 0.88, 1.12);
+    const targetTintG = clamp(avgG / avgAll, 0.9, 1.08);
+    const targetTintB = clamp(avgB / avgAll, 0.88, 1.14);
     const targetDirX = clamp(lrDiff / Math.max(avgLum * 0.45, 22), -1, 1);
     const targetDirY = clamp(tbDiff / Math.max(avgLum * 0.45, 22), -0.6, 1);
 
