@@ -1,3 +1,5 @@
+import type { MaskCalibration, MaskCatalogEntry } from "./maskLoader";
+
 export type EngineStatus = "idle" | "starting" | "running" | "error";
 
 export type EngineErrorCode =
@@ -22,9 +24,12 @@ export interface EngineErrorInfo {
 export type WebglSupport = "WebGL2" | "WebGL1" | null;
 export type TrackingStatus = "idle" | "loading" | "ready" | "error";
 export type TrackingDelegate = "GPU" | "CPU" | null;
+export type MaskLoadStatus = "idle" | "loading" | "ready" | "error";
 
 export interface DebugFlags {
   mirror: boolean;
+  showMask: boolean;
+  autoLight: boolean;
   showWireframe: boolean;
   showAxes: boolean;
   showOccluder: boolean;
@@ -37,10 +42,19 @@ export interface HeadPoseAngles {
   roll: number;
 }
 
+export interface CameraLightSample {
+  exposure: number;
+  tint: [number, number, number];
+}
+
 export interface EngineTelemetry {
   status: EngineStatus;
   trackingStatus: TrackingStatus;
   trackingDelegate: TrackingDelegate;
+  maskStatus: MaskLoadStatus;
+  activeMask: MaskCatalogEntry | null;
+  calibration: MaskCalibration;
+  smoothingStrength: number;
   faceDetected: boolean;
   poseHolding: boolean;
   poseOpacity: number;

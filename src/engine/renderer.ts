@@ -1,6 +1,7 @@
 import * as THREE from "three";
+import { loadMaskAsset, type MaskAssetHandle, type MaskCalibration, type MaskCatalogEntry } from "./maskLoader";
 import type { PoseSample } from "./smoothing";
-import type { DebugFlags, HeadPoseAngles } from "./types";
+import type { CameraLightSample, DebugFlags, HeadPoseAngles } from "./types";
 
 // MediaPipe Canonical Face Model memakai kamera virtual dengan FOV vertikal 63 derajat (satuan cm).
 const MEDIAPIPE_VERTICAL_FOV_DEG = 63;
@@ -17,9 +18,17 @@ export class HeadSceneRenderer {
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
   private readonly headAnchor: THREE.Group;
+  private readonly hemiLight: THREE.HemisphereLight;
+  private readonly keyLight: THREE.DirectionalLight;
+  private readonly rimLight: THREE.DirectionalLight;
   private readonly axesHelper: THREE.AxesHelper;
   private readonly occluderDebugGroup: THREE.Group;
   private readonly depthArcGroup: THREE.Group;
+
+  private activeMask: MaskAssetHandle | null = null;
+  private activeMaskOpacity = 1;
+  private showMask = true;
+  private maskLoadToken = 0;
 
   private readonly matrixScratch = new THREE.Matrix4();
   private readonly posScratch = new THREE.Vector3();
@@ -50,14 +59,15 @@ export class HeadSceneRenderer {
     this.camera = new THREE.PerspectiveCamera(MEDIAPIPE_VERTICAL_FOV_DEG, safeW / safeH, 1, 2000);
     this.camera.position.set(0, 0, 0);
 
-    // Pencahayaan dasar disiapkan sejak Fase 1 agar topeng GLB PBR langsung terbaca di Fase 2.
-    this.scene.add(new THREE.HemisphereLight(0xf3f6fa, 0x3b3532, 1.3));
-    const keyLight = new THREE.DirectionalLight(0xffffff, 1.4);
-    keyLight.position.set(12, 20, 28);
-    this.scene.add(keyLight);
-    const rimLight = new THREE.DirectionalLight(0xd9e3f0, 0.45);
-    rimLight.position.set(-14, 10, -24);
-    this.scene.add(rimLight);
+    // Pencahayaan PBR ringan yang dapat menyesuaikan warna dan kecerahan frame kamera.
+    this.hemiLight = new THREE.HemisphereLight(0xf3f6fa, 0x3b3532, 1.3);
+    this.scene.add(this.hemiLight);
+    this.keyLight = new THREE.DirectionalLight(0xffffff, 1.45);
+    this.keyLight.position.set(12, 20, 28);
+    this.scene.add(this.keyLight);
+    this.rimLight = new THREE.DirectionalLight(0xd9e3f0, 0.45);
+    this.rimLight.position.set(-14, 10, -24);
+    this.scene.add(this.rimLight);
 
     this.headAnchor = new THREE.Group();
     this.headAnchor.visible = false;
@@ -130,9 +140,9 @@ export class HeadSceneRenderer {
     neckWire.position.copy(OCCLUDER_NECK_POS);
     neckWire.renderOrder = 1;
     this.occluderDebugGroup.add(skullFill, neckFill, skullWire, neckWire);
+    this.occluderDebugGroup.visible = false;
     this.headAnchor.add(this.occluderDebugGroup);
 
-    // Slot kosong untuk menampung satu topeng GLB aktif pada Fase 2.
     this.maskContainer = new THREE.Group();
     this.maskContainer.name = "mask-container";
     this.headAnchor.add(this.maskContainer);
@@ -162,7 +172,46 @@ export class HeadSceneRenderer {
     backBead.renderOrder = 4;
 
     this.depthArcGroup.add(arcMesh, backBead);
+    this.depthArcGroup.visible = false;
     this.headAnchor.add(this.depthArcGroup);
+  }
+
+  async setMask(entry: MaskCatalogEntry, calibration: MaskCalibration): Promise<void> {
+    const token = ++this.maskLoadToken;
+    const handle = await loadMaskAsset(entry);
+
+    if (token !== this.maskLoadToken) {
+      handle.dispose();
+      return;
+    }
+
+    if (this.activeMask) {
+      this.maskContainer.remove(this.activeMask.group);
+      this.activeMask.dispose();
+    }
+
+    this.activeMask = handle;
+    handle.applyCalibration(calibration);
+    handle.setOpacity(this.showMask ? this.activeMaskOpacity : 0);
+    this.maskContainer.add(handle.group);
+  }
+
+  applyMaskCalibration(cal: MaskCalibration): void {
+    this.activeMask?.applyCalibration(cal);
+  }
+
+  applyLighting(light: CameraLightSample | null): void {
+    if (!light) {
+      this.hemiLight.intensity = 1.3;
+      this.keyLight.intensity = 1.45;
+      this.keyLight.color.setRGB(1, 1, 1);
+      this.rimLight.intensity = 0.45;
+      return;
+    }
+    this.hemiLight.intensity = 1.25 * light.exposure;
+    this.keyLight.intensity = 1.45 * light.exposure;
+    this.keyLight.color.setRGB(light.tint[0], light.tint[1], light.tint[2]);
+    this.rimLight.intensity = 0.45 * light.exposure;
   }
 
   decomposeMatrix(matrixData: number[]): { sample: PoseSample; angles: HeadPoseAngles } | null {
@@ -202,6 +251,8 @@ export class HeadSceneRenderer {
     this.axesHelper.visible = debug.showAxes;
     this.depthArcGroup.visible = debug.showDepthArc;
     this.occluderDebugGroup.visible = debug.showOccluder;
+    this.showMask = debug.showMask;
+    this.activeMask?.setOpacity(this.showMask ? this.activeMaskOpacity : 0);
   }
 
   renderPose(pose: PoseSample | null, opacity: number): boolean {
@@ -211,16 +262,25 @@ export class HeadSceneRenderer {
       return false;
     }
 
+    this.activeMaskOpacity = opacity;
     this.headAnchor.position.set(pose.position.x, pose.position.y, pose.position.z);
     this.headAnchor.quaternion.set(pose.quaternion.x, pose.quaternion.y, pose.quaternion.z, pose.quaternion.w);
     this.headAnchor.scale.set(pose.scale.x, pose.scale.y, pose.scale.z);
     this.headAnchor.visible = true;
 
+    this.activeMask?.setOpacity(this.showMask ? opacity : 0);
     this.renderer.render(this.scene, this.camera);
     return true;
   }
 
   dispose(): void {
+    this.maskLoadToken += 1;
+    if (this.activeMask) {
+      this.maskContainer.remove(this.activeMask.group);
+      this.activeMask.dispose();
+      this.activeMask = null;
+    }
+
     const disposedGeos = new Set<THREE.BufferGeometry>();
     const disposedMats = new Set<THREE.Material>();
 

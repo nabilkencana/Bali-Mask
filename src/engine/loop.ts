@@ -9,10 +9,19 @@ import {
 import {
   createCameraEndedError,
   createCameraUnsupportedError,
+  createMaskLoadError,
   createTrackerLoadError,
   createWebglUnavailableError,
   mapCameraError,
 } from "./errors";
+import {
+  clearSavedCalibration,
+  loadMaskCatalog,
+  loadSavedCalibration,
+  saveCalibration,
+  type MaskCalibration,
+  type MaskCatalogEntry,
+} from "./maskLoader";
 import { HeadSceneRenderer } from "./renderer";
 import { HeadPoseSmoother } from "./smoothing";
 import {
@@ -22,11 +31,13 @@ import {
   FaceTracker,
 } from "./tracker";
 import type {
+  CameraLightSample,
   DebugFlags,
   EngineErrorInfo,
   EngineStatus,
   EngineTelemetry,
   HeadPoseAngles,
+  MaskLoadStatus,
   MirrorEngineOptions,
   TrackingDelegate,
   TrackingStatus,
@@ -35,16 +46,32 @@ import type {
 
 const FPS_WINDOW_SIZE = 30;
 const TELEMETRY_INTERVAL_MS = 180;
-const BRIGHTNESS_INTERVAL_MS = 500;
+const BRIGHTNESS_INTERVAL_MS = 300;
 const LOW_LIGHT_THRESHOLD = 55;
+
+const DEFAULT_CALIBRATION: MaskCalibration = {
+  scale: 1,
+  offsetX: 0,
+  offsetY: 0,
+  offsetZ: 0,
+  rotXDeg: 0,
+  rotYDeg: 0,
+  rotZDeg: 0,
+};
 
 const DEFAULT_DEBUG: DebugFlags = {
   mirror: true,
-  showWireframe: true,
-  showAxes: true,
-  showOccluder: true,
-  showDepthArc: true,
+  showMask: true,
+  autoLight: true,
+  showWireframe: false,
+  showAxes: false,
+  showOccluder: false,
+  showDepthArc: false,
 };
+
+function clamp(v: number, lo: number, hi: number): number {
+  return Math.max(lo, Math.min(hi, v));
+}
 
 function drawLandmarkConnections(
   ctx: CanvasRenderingContext2D,
@@ -78,7 +105,7 @@ export class MirrorEngine {
   private readonly webglSupport: WebglSupport;
 
   private readonly tracker = new FaceTracker();
-  private readonly smoother = new HeadPoseSmoother({ strength: 0.45 });
+  private readonly smoother = new HeadPoseSmoother({ strength: 0.5 });
   private renderer3d: HeadSceneRenderer | null = null;
 
   private stream: MediaStream | null = null;
@@ -89,11 +116,16 @@ export class MirrorEngine {
   private status: EngineStatus = "idle";
   private trackingStatus: TrackingStatus = "idle";
   private trackingDelegate: TrackingDelegate = null;
+  private maskStatus: MaskLoadStatus = "idle";
+  private activeMask: MaskCatalogEntry | null = null;
+  private calibration: MaskCalibration = { ...DEFAULT_CALIBRATION };
+  private smoothingStrength = 0.5;
   private faceDetected = false;
   private poseHolding = false;
   private poseOpacity = 0;
   private headPose: HeadPoseAngles | null = null;
   private jawOpen = 0;
+  private lightState: CameraLightSample = { exposure: 1, tint: [1, 1, 1] };
   private debug: DebugFlags;
   private error: EngineErrorInfo | null = null;
 
@@ -165,6 +197,7 @@ export class MirrorEngine {
         this.error = createWebglUnavailableError();
       } else {
         this.ensureRenderer();
+        void this.initFirstMask(token);
       }
 
       this.status = "running";
@@ -200,6 +233,41 @@ export class MirrorEngine {
     if (this.debug[key] === value) return;
     this.debug = { ...this.debug, [key]: value };
     this.renderer3d?.setDebugFlags(this.debug);
+    if (key === "autoLight") {
+      this.renderer3d?.applyLighting(value ? this.lightState : null);
+    }
+    this.emitTelemetry(true);
+  }
+
+  setCalibration(patch: Partial<MaskCalibration>): void {
+    this.calibration = { ...this.calibration, ...patch };
+    this.renderer3d?.applyMaskCalibration(this.calibration);
+    this.emitTelemetry(true);
+  }
+
+  saveCurrentCalibration(): boolean {
+    if (!this.activeMask) return false;
+    return saveCalibration(this.activeMask.id, this.calibration);
+  }
+
+  resetCalibration(): void {
+    if (this.activeMask) {
+      clearSavedCalibration(this.activeMask.id);
+      this.calibration = { ...this.activeMask.calibration };
+    } else {
+      this.calibration = { ...DEFAULT_CALIBRATION };
+    }
+    this.smoothingStrength = 0.5;
+    this.smoother.setStrength(this.smoothingStrength);
+    this.renderer3d?.applyMaskCalibration(this.calibration);
+    this.emitTelemetry(true);
+  }
+
+  setSmoothingStrength(strength: number): void {
+    const clamped = clamp(strength, 0, 1);
+    if (this.smoothingStrength === clamped) return;
+    this.smoothingStrength = clamped;
+    this.smoother.setStrength(clamped);
     this.emitTelemetry(true);
   }
 
@@ -211,6 +279,31 @@ export class MirrorEngine {
     this.tracker.dispose();
     this.renderer3d?.dispose();
     this.renderer3d = null;
+  }
+
+  private async initFirstMask(token: number): Promise<void> {
+    if (!this.renderer3d) return;
+    this.maskStatus = "loading";
+    this.emitTelemetry(true);
+
+    try {
+      const catalog = await loadMaskCatalog();
+      if (this.disposed || token !== this.startToken) return;
+      const first = catalog[0];
+      const saved = loadSavedCalibration(first.id);
+      this.activeMask = first;
+      this.calibration = saved ? { ...saved } : { ...first.calibration };
+
+      await this.renderer3d.setMask(first, this.calibration);
+      if (this.disposed || token !== this.startToken) return;
+      this.maskStatus = "ready";
+      this.emitTelemetry(true);
+    } catch (err) {
+      if (this.disposed || token !== this.startToken) return;
+      this.maskStatus = "error";
+      this.error = createMaskLoadError(err);
+      this.emitTelemetry(true);
+    }
   }
 
   private async initTracker(token: number): Promise<void> {
@@ -238,6 +331,39 @@ export class MirrorEngine {
     }
   }
 
+  private sampleCameraLight(): void {
+    const w = this.sampleCanvas.width;
+    const h = this.sampleCanvas.height;
+    this.sampleCtx.drawImage(this.video, 0, 0, w, h);
+    const data = this.sampleCtx.getImageData(0, 0, w, h).data;
+
+    let rSum = 0;
+    let gSum = 0;
+    let bSum = 0;
+    const count = w * h;
+    for (let i = 0; i < data.length; i += 4) {
+      rSum += data[i];
+      gSum += data[i + 1];
+      bSum += data[i + 2];
+    }
+    const avgR = rSum / count;
+    const avgG = gSum / count;
+    const avgB = bSum / count;
+    const lum = 0.2126 * avgR + 0.7152 * avgG + 0.0722 * avgB;
+    const avgAll = Math.max(16, (avgR + avgG + avgB) / 3);
+
+    const targetExp = clamp(lum / 140, 0.72, 1.25);
+    const targetTintR = clamp(avgR / avgAll, 0.88, 1.12);
+    const targetTintG = clamp(avgG / avgAll, 0.9, 1.1);
+    const targetTintB = clamp(avgB / avgAll, 0.88, 1.14);
+
+    const alpha = 0.25;
+    this.lightState.exposure += (targetExp - this.lightState.exposure) * alpha;
+    this.lightState.tint[0] += (targetTintR - this.lightState.tint[0]) * alpha;
+    this.lightState.tint[1] += (targetTintG - this.lightState.tint[1]) * alpha;
+    this.lightState.tint[2] += (targetTintB - this.lightState.tint[2]) * alpha;
+  }
+
   private ensureRenderer(): void {
     if (!this.renderer3d) {
       this.renderer3d = new HeadSceneRenderer(this.canvas.width, this.canvas.height);
@@ -245,6 +371,7 @@ export class MirrorEngine {
       this.renderer3d.resize(this.canvas.width, this.canvas.height);
     }
     this.renderer3d.setDebugFlags(this.debug);
+    this.renderer3d.applyLighting(this.debug.autoLight ? this.lightState : null);
   }
 
   private readonly handleTrackEnded = (): void => {
@@ -344,6 +471,10 @@ export class MirrorEngine {
         this.jawOpen = 0;
       }
 
+      if (this.renderer3d) {
+        this.renderer3d.applyLighting(this.debug.autoLight ? this.lightState : null);
+      }
+
       const rendered3d = this.renderer3d ? this.renderer3d.renderPose(smoothed.pose, smoothed.opacity) : false;
 
       // Mirror hanya diterapkan pada hasil komposit akhir agar koordinat 3D tetap akurat.
@@ -401,6 +532,7 @@ export class MirrorEngine {
     if (now - this.lastBrightnessTs >= BRIGHTNESS_INTERVAL_MS) {
       this.lastBrightnessTs = now;
       this.brightness = sampleFrameBrightness(this.video, this.sampleCanvas, this.sampleCtx);
+      this.sampleCameraLight();
     }
 
     if (now - this.lastTelemetryTs >= TELEMETRY_INTERVAL_MS) {
@@ -418,6 +550,10 @@ export class MirrorEngine {
       status: this.status,
       trackingStatus: this.trackingStatus,
       trackingDelegate: this.trackingDelegate,
+      maskStatus: this.maskStatus,
+      activeMask: this.activeMask,
+      calibration: this.calibration,
+      smoothingStrength: this.smoothingStrength,
       faceDetected: this.faceDetected,
       poseHolding: this.poseHolding,
       poseOpacity: Number(this.poseOpacity.toFixed(2)),
