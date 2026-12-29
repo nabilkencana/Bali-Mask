@@ -4,7 +4,7 @@ import type { HairLightingState } from "../lighting";
 import type { GlbHairSpec, HairAppearanceOptions, HairAssetHandle, HairCalibration } from "./types";
 
 const DEFAULT_TARGET_SIZE = { width: 16.5, height: 20.6, depth: 20.0 };
-const DEFAULT_BASE_OFFSET_Y = 2.5;
+const DEFAULT_BASE_OFFSET_Y = 2.85;
 const DEFAULT_BASE_OFFSET_Z = -3.4;
 
 // Simpan promise GLTF per URL agar pack multi-model hanya diunduh dan diparse sekali.
@@ -27,6 +27,11 @@ function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
 }
 
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
 function isScalpName(name: string): boolean {
   return name.toLowerCase().includes("scalp");
 }
@@ -35,6 +40,11 @@ interface ManagedMaterial {
   material: THREE.Material;
   isScalp: boolean;
   baseColor: THREE.Color | null;
+}
+
+interface DeformableMesh {
+  geometry: THREE.BufferGeometry;
+  restPositions: Float32Array;
 }
 
 function tuneHairMaterial(
@@ -91,9 +101,6 @@ export async function loadGlbHairAsset(spec: GlbHairSpec): Promise<HairAssetHand
   const root = new THREE.Group();
   root.name = `hair-glb-${spec.id}`;
 
-  const modelPivot = new THREE.Group();
-  root.add(modelPivot);
-
   const showScalp = spec.showScalp ?? true;
   const isGreyscaleTint = spec.colorTintMode === "greyscale-hair";
 
@@ -129,8 +136,19 @@ export async function loadGlbHairAsset(spec: GlbHairSpec): Promise<HairAssetHand
   const scaleX = spec.baseScale ?? target.width / Math.max(refSize.x, 1e-4);
   const scaleY = spec.baseScale ?? target.height / Math.max(refSize.y, 1e-4);
   const scaleZ = spec.baseScale ?? target.depth / Math.max(refSize.z, 1e-4);
+  const rotY = spec.rotationY ?? 0;
+
+  // Bake center, skala Scalp, dan rotasi ke salinan vertex agar lebar jidat bisa diatur langsung dalam satuan cm.
+  const bakeMatrix = new THREE.Matrix4()
+    .makeRotationY(rotY)
+    .multiply(new THREE.Matrix4().makeScale(scaleX, scaleY, scaleZ))
+    .multiply(new THREE.Matrix4().makeTranslation(-refCenter.x, -refCenter.y, -refCenter.z));
 
   const managedMaterials: ManagedMaterial[] = [];
+  const deformableMeshes: DeformableMesh[] = [];
+  const localBounds = new THREE.Box3();
+  const tempBox = new THREE.Box3();
+  const tmpVec = new THREE.Vector3();
 
   for (const src of sourceMeshes) {
     const srcMats = Array.isArray(src.material) ? src.material : [src.material];
@@ -140,29 +158,58 @@ export async function loadGlbHairAsset(spec: GlbHairSpec): Promise<HairAssetHand
       return entry.material;
     });
 
-    // Ubah SkinnedMesh rest-pose ke Mesh biasa agar tidak ada beban skinning tulang per frame.
-    const plain = new THREE.Mesh(src.geometry, clonedMats.length === 1 ? clonedMats[0] : clonedMats);
-    plain.position.set(-refCenter.x, -refCenter.y, -refCenter.z);
-    plain.renderOrder = 2;
-    modelPivot.add(plain);
-  }
-
-  modelPivot.rotation.y = spec.rotationY ?? 0;
-  modelPivot.scale.set(scaleX, scaleY, scaleZ);
-  root.updateMatrixWorld(true);
-
-  const localBounds = new THREE.Box3();
-  const tempBox = new THREE.Box3();
-  for (const child of modelPivot.children) {
-    if (child instanceof THREE.Mesh) {
-      const posAttr = child.geometry.getAttribute("position");
-      if (!posAttr) continue;
-      tempBox.setFromBufferAttribute(posAttr);
-      tempBox.translate(child.position);
-      tempBox.applyMatrix4(modelPivot.matrix);
-      localBounds.union(tempBox);
+    const geo = src.geometry.clone();
+    const posAttr = geo.getAttribute("position");
+    const restPositions = new Float32Array(posAttr.count * 3);
+    for (let i = 0; i < posAttr.count; i += 1) {
+      tmpVec.set(posAttr.getX(i), posAttr.getY(i), posAttr.getZ(i)).applyMatrix4(bakeMatrix);
+      restPositions[i * 3] = tmpVec.x;
+      restPositions[i * 3 + 1] = tmpVec.y;
+      restPositions[i * 3 + 2] = tmpVec.z;
     }
+    const bakedAttr = new THREE.BufferAttribute(restPositions.slice(), 3);
+    geo.setAttribute("position", bakedAttr);
+    geo.computeBoundingBox();
+    geo.computeBoundingSphere();
+
+    tempBox.setFromBufferAttribute(bakedAttr);
+    localBounds.union(tempBox);
+    deformableMeshes.push({ geometry: geo, restPositions });
+
+    // Ubah SkinnedMesh rest-pose ke Mesh biasa agar tidak ada beban skinning tulang per frame.
+    const plain = new THREE.Mesh(geo, clonedMats.length === 1 ? clonedMats[0] : clonedMats);
+    plain.renderOrder = 2;
+    root.add(plain);
   }
+
+  let appliedForeheadWidth = 0;
+  const applyForeheadWidth = (spreadCm: number) => {
+    if (Math.abs(spreadCm - appliedForeheadWidth) < 0.001) return;
+    appliedForeheadWidth = spreadCm;
+
+    for (const item of deformableMeshes) {
+      const posAttr = item.geometry.getAttribute("position") as THREE.BufferAttribute;
+      const dst = posAttr.array as Float32Array;
+      const rest = item.restPositions;
+
+      for (let i = 0; i < rest.length; i += 3) {
+        const x = rest[i];
+        const y = rest[i + 1];
+        const z = rest[i + 2];
+
+        // Geser halus area jidat/pelipis tanpa merobek garis belah tengah (x mendekati 0).
+        const sideFactor = clamp(x / 3.5, -1, 1);
+        const frontWeight = smoothstep(-2.0, 4.0, z);
+        const heightWeight = smoothstep(-4.5, -0.5, y) * (1 - smoothstep(7.5, 11.5, y));
+        const shiftX = sideFactor * spreadCm * frontWeight * heightWeight;
+
+        dst[i] = x + shiftX;
+        dst[i + 1] = y;
+        dst[i + 2] = z;
+      }
+      posAttr.needsUpdate = true;
+    }
+  };
 
   const baseOffsetY = spec.baseOffsetY ?? DEFAULT_BASE_OFFSET_Y;
   const baseOffsetZ = spec.baseOffsetZ ?? DEFAULT_BASE_OFFSET_Z;
@@ -171,6 +218,7 @@ export async function loadGlbHairAsset(spec: GlbHairSpec): Promise<HairAssetHand
   const applyCalibration = (cal: HairCalibration) => {
     root.scale.set(cal.scale * cal.widthScale, cal.scale * cal.heightScale, cal.scale * cal.depthScale);
     root.position.set(0, baseOffsetY + cal.offsetY, baseOffsetZ + cal.offsetZ);
+    applyForeheadWidth(cal.foreheadWidth);
   };
 
   const setOpacity = (opacity: number) => {
@@ -246,7 +294,9 @@ export async function loadGlbHairAsset(spec: GlbHairSpec): Promise<HairAssetHand
   });
 
   const dispose = () => {
-    // Geometry dan texture milik cache GLTF dibiarkan hidup agar pergantian model tetap instan.
+    for (const item of deformableMeshes) {
+      item.geometry.dispose();
+    }
     for (const entry of managedMaterials) {
       entry.material.dispose();
     }

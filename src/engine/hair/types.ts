@@ -8,6 +8,11 @@ export interface HairCalibration {
   depthScale: number;
   offsetY: number;
   offsetZ: number;
+  foreheadWidth: number;
+  earOffsetX: number;
+  earOffsetY: number;
+  earOffsetZ: number;
+  earScale: number;
 }
 
 export const DEFAULT_HAIR_CALIBRATION: HairCalibration = {
@@ -17,6 +22,11 @@ export const DEFAULT_HAIR_CALIBRATION: HairCalibration = {
   depthScale: 1,
   offsetY: 0,
   offsetZ: 0,
+  foreheadWidth: 0.6,
+  earOffsetX: 8.0,
+  earOffsetY: -1.3,
+  earOffsetZ: -3.0,
+  earScale: 1.15,
 };
 
 export interface HairAppearanceOptions {

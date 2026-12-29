@@ -35,6 +35,7 @@ export interface DebugFlags {
   showAxes: boolean;
   showWireframe: boolean;
   showOccluder: boolean;
+  showEarGuide: boolean;
   showDepthArc: boolean;
 }
 

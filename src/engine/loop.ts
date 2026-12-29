@@ -54,6 +54,7 @@ const DEFAULT_DEBUG: DebugFlags = {
   showAxes: false,
   showWireframe: false,
   showOccluder: false,
+  showEarGuide: false,
   showDepthArc: false,
 };
 

@@ -18,10 +18,7 @@ const MEDIAPIPE_VERTICAL_FOV_DEG = 63;
 const OCCLUDER_SKULL_SCALE = new THREE.Vector3(7.9, 10.6, 9.6);
 const OCCLUDER_SKULL_POS = new THREE.Vector3(0, 2.0, -3.4);
 const OCCLUDER_NECK_POS = new THREE.Vector3(0, -11.5, -4.8);
-const OCCLUDER_EAR_SCALE = new THREE.Vector3(1.15, 2.55, 1.95);
-const OCCLUDER_EAR_POS_X = 7.9;
-const OCCLUDER_EAR_POS_Y = -1.75;
-const OCCLUDER_EAR_POS_Z = -3.85;
+const OCCLUDER_EAR_BASE_SCALE = new THREE.Vector3(1.28, 2.6, 2.05);
 
 export class HeadSceneRenderer {
   readonly domElement: HTMLCanvasElement;
@@ -32,6 +29,11 @@ export class HeadSceneRenderer {
 
   private readonly axesHelper: THREE.AxesHelper;
   private readonly occluderDebugGroup: THREE.Group;
+  private readonly earDebugGroup: THREE.Group;
+  private readonly earLeftDepth: THREE.Mesh;
+  private readonly earRightDepth: THREE.Mesh;
+  private readonly earLeftWire: THREE.Mesh;
+  private readonly earRightWire: THREE.Mesh;
   private readonly depthArcGroup: THREE.Group;
   private readonly hairContainer: THREE.Group;
   private readonly hemiLight: THREE.HemisphereLight;
@@ -126,19 +128,15 @@ export class HeadSceneRenderer {
 
     // Occluder telinga kiri dan kanan agar kuping asli selalu tampil di depan rambut saat menoleh.
     const earGeo = new THREE.SphereGeometry(1, 20, 16);
-    const earLeftDepth = new THREE.Mesh(earGeo, occluderDepthMat);
-    earLeftDepth.position.set(OCCLUDER_EAR_POS_X, OCCLUDER_EAR_POS_Y, OCCLUDER_EAR_POS_Z);
-    earLeftDepth.scale.copy(OCCLUDER_EAR_SCALE);
-    earLeftDepth.rotation.y = -0.18;
-    earLeftDepth.renderOrder = -9;
-    const earRightDepth = new THREE.Mesh(earGeo, occluderDepthMat);
-    earRightDepth.position.set(-OCCLUDER_EAR_POS_X, OCCLUDER_EAR_POS_Y, OCCLUDER_EAR_POS_Z);
-    earRightDepth.scale.copy(OCCLUDER_EAR_SCALE);
-    earRightDepth.rotation.y = 0.18;
-    earRightDepth.renderOrder = -9;
-    this.headAnchor.add(earLeftDepth, earRightDepth);
+    this.earLeftDepth = new THREE.Mesh(earGeo, occluderDepthMat);
+    this.earLeftDepth.rotation.y = -0.16;
+    this.earLeftDepth.renderOrder = -9;
+    this.earRightDepth = new THREE.Mesh(earGeo, occluderDepthMat);
+    this.earRightDepth.rotation.y = 0.16;
+    this.earRightDepth.renderOrder = -9;
+    this.headAnchor.add(this.earLeftDepth, this.earRightDepth);
 
-    // Visual biru/kuning transparan terpisah khusus debug supaya depth buffer occluder tetap bekerja di kedua mode.
+    // Visual biru transparan terpisah untuk tengkorak/leher, dan kuning khusus panduan kuping.
     this.occluderDebugGroup = new THREE.Group();
     const debugFillMat = new THREE.MeshBasicMaterial({
       color: 0x38bdf8,
@@ -151,7 +149,7 @@ export class HeadSceneRenderer {
       color: 0xf59e0b,
       wireframe: true,
       transparent: true,
-      opacity: 0.55,
+      opacity: 0.65,
       depthWrite: false,
     });
     const wireMat = new THREE.MeshBasicMaterial({
@@ -175,19 +173,22 @@ export class HeadSceneRenderer {
     const neckWire = new THREE.Mesh(neckGeo, wireMat);
     neckWire.position.copy(OCCLUDER_NECK_POS);
     neckWire.renderOrder = 1;
-    const earLeftWire = new THREE.Mesh(earGeo, earDebugMat);
-    earLeftWire.position.copy(earLeftDepth.position);
-    earLeftWire.scale.copy(OCCLUDER_EAR_SCALE);
-    earLeftWire.rotation.copy(earLeftDepth.rotation);
-    earLeftWire.renderOrder = 1;
-    const earRightWire = new THREE.Mesh(earGeo, earDebugMat);
-    earRightWire.position.copy(earRightDepth.position);
-    earRightWire.scale.copy(OCCLUDER_EAR_SCALE);
-    earRightWire.rotation.copy(earRightDepth.rotation);
-    earRightWire.renderOrder = 1;
-    this.occluderDebugGroup.add(skullFill, neckFill, skullWire, neckWire, earLeftWire, earRightWire);
+    this.occluderDebugGroup.add(skullFill, neckFill, skullWire, neckWire);
     this.occluderDebugGroup.visible = false;
     this.headAnchor.add(this.occluderDebugGroup);
+
+    this.earDebugGroup = new THREE.Group();
+    this.earLeftWire = new THREE.Mesh(earGeo, earDebugMat);
+    this.earLeftWire.rotation.copy(this.earLeftDepth.rotation);
+    this.earLeftWire.renderOrder = 6;
+    this.earRightWire = new THREE.Mesh(earGeo, earDebugMat);
+    this.earRightWire.rotation.copy(this.earRightDepth.rotation);
+    this.earRightWire.renderOrder = 6;
+    this.earDebugGroup.add(this.earLeftWire, this.earRightWire);
+    this.earDebugGroup.visible = false;
+    this.headAnchor.add(this.earDebugGroup);
+
+    this.applyEarCalibration(this.calibration);
 
     this.hairContainer = new THREE.Group();
     this.headAnchor.add(this.hairContainer);
@@ -243,7 +244,24 @@ export class HeadSceneRenderer {
 
   setCalibration(cal: HairCalibration): void {
     this.calibration = { ...cal };
+    this.applyEarCalibration(this.calibration);
     this.activeHair?.applyCalibration(this.calibration);
+  }
+
+  private applyEarCalibration(cal: HairCalibration): void {
+    const sx = OCCLUDER_EAR_BASE_SCALE.x * cal.earScale;
+    const sy = OCCLUDER_EAR_BASE_SCALE.y * cal.earScale;
+    const sz = OCCLUDER_EAR_BASE_SCALE.z * cal.earScale;
+
+    this.earLeftDepth.position.set(cal.earOffsetX, cal.earOffsetY, cal.earOffsetZ);
+    this.earLeftDepth.scale.set(sx, sy, sz);
+    this.earRightDepth.position.set(-cal.earOffsetX, cal.earOffsetY, cal.earOffsetZ);
+    this.earRightDepth.scale.set(sx, sy, sz);
+
+    this.earLeftWire.position.copy(this.earLeftDepth.position);
+    this.earLeftWire.scale.copy(this.earLeftDepth.scale);
+    this.earRightWire.position.copy(this.earRightDepth.position);
+    this.earRightWire.scale.copy(this.earRightDepth.scale);
   }
 
   setAppearance(appearance: HairAppearanceOptions): void {
@@ -322,6 +340,7 @@ export class HeadSceneRenderer {
     this.axesHelper.visible = debug.showAxes;
     this.depthArcGroup.visible = debug.showDepthArc;
     this.occluderDebugGroup.visible = debug.showOccluder;
+    this.earDebugGroup.visible = debug.showOccluder || debug.showEarGuide;
     this.showHair = debug.showHair;
     this.activeHair?.setOpacity(this.showHair ? this.activeHairOpacity : 0);
   }
