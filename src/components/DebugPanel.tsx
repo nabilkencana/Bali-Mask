@@ -56,7 +56,23 @@ const DEBUG_TOGGLES: ReadonlyArray<{
   { key: "showWireframe", label: "Wireframe wajah", hint: "Garis jaring 478 titik MediaPipe." },
   { key: "showAxes", label: "Sumbu XYZ", hint: "X merah (kanan), Y hijau (atas), Z biru (maju)." },
   { key: "showOccluder", label: "Tampilkan head & ear occluder", hint: "Biru: kepala dan leher. Kuning: pelindung telinga." },
+  { key: "showEarGuide", label: "Panduan kuping saja", hint: "Tampilkan garis kuning telinga tanpa menutup rambut." },
   { key: "showDepthArc", label: "Benda uji kedalaman", hint: "Busur emas dan titik merah di belakang kepala." },
+];
+
+const FOREHEAD_EAR_SLIDERS: ReadonlyArray<{
+  key: keyof HairCalibration;
+  label: string;
+  min: number;
+  max: number;
+  step: number;
+  format: (v: number) => string;
+}> = [
+  { key: "foreheadWidth", label: "Lebar jidat (bukaan poni)", min: -1.0, max: 2.5, step: 0.1, format: (v) => `${v >= 0 ? "+" : ""}${v.toFixed(1)} cm` },
+  { key: "earOffsetX", label: "Kuping samping (X)", min: 6.5, max: 10.0, step: 0.1, format: (v) => `${v.toFixed(1)} cm` },
+  { key: "earOffsetY", label: "Kuping naik / turun", min: -4.0, max: 1.0, step: 0.1, format: (v) => `${v >= 0 ? "+" : ""}${v.toFixed(1)} cm` },
+  { key: "earOffsetZ", label: "Kuping maju / mundur", min: -6.0, max: -0.5, step: 0.1, format: (v) => `${v.toFixed(1)} cm` },
+  { key: "earScale", label: "Ukuran kuping", min: 0.7, max: 1.5, step: 0.05, format: (v) => `${v.toFixed(2)}x` },
 ];
 
 const CALIBRATION_SLIDERS: ReadonlyArray<{
@@ -352,6 +368,56 @@ export function DebugPanel({
                   />
                 </div>
               ))}
+            </div>
+
+            <div className="mt-3 border-t border-[var(--border-subtle)] pt-2.5">
+              <p className="text-xs font-semibold text-[var(--text-primary)]">Lebar jidat &amp; kuping</p>
+              <label
+                htmlFor="cal-ear-guide"
+                className="flex min-h-11 items-center justify-between gap-3 text-sm text-[var(--text-primary)]"
+              >
+                <span>Tampilkan panduan kuping</span>
+                <input
+                  id="cal-ear-guide"
+                  type="checkbox"
+                  checked={telemetry.debug.showEarGuide}
+                  onChange={(event) => onToggleDebug("showEarGuide", event.target.checked)}
+                  className="h-5 w-5 shrink-0 accent-[var(--accent)]"
+                />
+              </label>
+              <div className="space-y-2">
+                {FOREHEAD_EAR_SLIDERS.map((slider) => {
+                  const disabled = slider.key === "foreheadWidth" && activeModel.asset.kind !== "glb";
+                  return (
+                    <div key={slider.key}>
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <label htmlFor={`slider-${slider.key}`} className="text-[var(--text-primary)]">
+                          {slider.label}
+                        </label>
+                        <span className="tabular-nums text-[var(--text-secondary)]">
+                          {slider.format(telemetry.calibration[slider.key])}
+                        </span>
+                      </div>
+                      <input
+                        id={`slider-${slider.key}`}
+                        type="range"
+                        min={slider.min}
+                        max={slider.max}
+                        step={slider.step}
+                        disabled={disabled}
+                        value={telemetry.calibration[slider.key]}
+                        onChange={(event) => onChangeCalibration({ [slider.key]: Number(event.target.value) })}
+                        className="mt-1 h-2 w-full accent-[var(--accent)] disabled:opacity-50"
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+              {activeModel.asset.kind !== "glb" && (
+                <p className="mt-1 text-xs leading-snug text-[var(--text-secondary)]">
+                  Slider lebar jidat hanya aktif untuk model GLB.
+                </p>
+              )}
             </div>
 
             <button

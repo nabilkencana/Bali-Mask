@@ -40,6 +40,7 @@ const INITIAL_TELEMETRY: EngineTelemetry = {
     showAxes: false,
     showWireframe: false,
     showOccluder: false,
+    showEarGuide: false,
     showDepthArc: false,
   },
   calibration: DEFAULT_HAIR_CALIBRATION,
