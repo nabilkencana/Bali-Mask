@@ -72,3 +72,13 @@ Temuan umum lintas semua 17 file:
 1. Isi **tautan Sketchfab, nama pembuat, dan lisensi resmi** tiap topeng yang dipilih (utamakan CC0 atau CC-BY; bila non-komersial/dilarang redistribusi, jangan diunggah ke repo publik).
 2. Tentukan **1 topeng pertama** (rekomendasi teknis: `topeng_rama.glb`, `topeng_ratu.glb`, atau `topeng_patih_manis.glb`).
 3. Konfirmasi apakah ada topeng di atas yang tergolong **sakral** di daerah asal koleksinya dengan guru tari atau budayawan Bali.
+
+## Aset Bingkai Ornamen (`public/frame/`, Buatan Tim via Gemini)
+
+| Aset | Lokasi | Sumber | Ukuran | Catatan |
+| --- | --- | --- | ---: | --- |
+| `top-border.webp` | `public/frame/top-border.webp` | Digenerate pengguna lewat Gemini (prompt tim), tanpa tanda tangan/watermark | `188 KB` (`2000 x 245`) | Dipotong rapat dari latar chroma `#00FF00`, dipasang `repeat-x` di tepi atas tanpa distorsi |
+| `barong-left.webp` | `public/frame/barong-left.webp` | Digenerate pengguna lewat Gemini (prompt tim), tanpa tanda tangan/watermark | `262 KB` (`846 x 920`) | Chroma-key *flood-fill* + *despill* tepi 2 px agar bunga biru-toska tetap utuh; jangkar kiri-bawah |
+| `rangda-right.webp` | `public/frame/rangda-right.webp` | Digenerate pengguna lewat Gemini (prompt tim), tanpa tanda tangan/watermark | `219 KB` (`817 x 920`) | Chroma-key *flood-fill* + *despill* tepi 2 px agar bunga biru-toska tetap utuh; jangkar kanan-bawah |
+
+Catatan budaya: Barong dan Rangda merupakan figur sakral dalam tradisi Bali; ditampilkan secara hormat bergaya ilustrasi klasik tanpa efek lucu-lucuan. Tetap disarankan konfirmasi kesesuaian penampilannya ke guru tari atau budayawan Bali.
