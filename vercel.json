@@ -4,7 +4,7 @@
   "framework": "vite",
   "rewrites": [
     {
-      "source": "/((?!wasm/|models/|masks/|assets/|favicon.ico).*)",
+      "source": "/((?!wasm/|models/|masks/|frame/|assets/|favicon.ico).*)",
       "destination": "/index.html"
     }
   ],

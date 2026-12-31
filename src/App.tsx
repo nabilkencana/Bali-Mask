@@ -127,14 +127,38 @@ export function App() {
         }`}
       />
 
-      {/* Satu tombol bulat minimalis di kanan atas untuk membuka galeri 3D pemilih topeng. */}
+      {/* Bingkai ornamen Bali: motif atas berulang rapi tanpa distorsi, Barong kiri bawah, Rangda kanan bawah. */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-x-0 top-0 z-10 h-11 select-none border-b border-[#d4a64a]/35 bg-[#0e1320] bg-[url('/frame/top-border.webp')] bg-[length:auto_100%] bg-center bg-repeat-x shadow-md sm:h-14 md:h-16"
+      />
+      <img
+        src="/frame/barong-left.webp"
+        alt=""
+        width={846}
+        height={920}
+        aria-hidden="true"
+        draggable={false}
+        className="pointer-events-none fixed bottom-0 left-0 z-10 w-[30vw] max-w-[280px] min-w-[116px] select-none sm:w-[25vw] lg:w-[21vw]"
+      />
+      <img
+        src="/frame/rangda-right.webp"
+        alt=""
+        width={817}
+        height={920}
+        aria-hidden="true"
+        draggable={false}
+        className="pointer-events-none fixed right-0 bottom-0 z-10 w-[30vw] max-w-[280px] min-w-[116px] select-none sm:w-[25vw] lg:w-[21vw]"
+      />
+
+      {/* Satu tombol bulat minimalis di kanan atas (di bawah pita motif) untuk membuka galeri 3D pemilih topeng. */}
       <button
         type="button"
         onClick={() => setPickerOpen(true)}
         aria-label="Pilih topeng Bali"
         aria-haspopup="dialog"
         aria-expanded={pickerOpen}
-        className="fixed top-5 right-5 z-30 flex h-12 w-12 items-center justify-center rounded-full border border-white/20 bg-[#0f1113]/65 text-[var(--text-primary)] backdrop-blur-md transition-colors hover:border-[var(--accent)] hover:bg-[#0f1113]/85"
+        className="fixed top-14 right-4 z-30 flex h-12 w-12 items-center justify-center rounded-full border border-white/25 bg-[#0f1113]/70 text-[var(--text-primary)] backdrop-blur-md transition-colors hover:border-[var(--accent)] hover:bg-[#0f1113]/90 sm:top-[4.5rem] sm:right-5 md:top-[5rem]"
       >
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <path
