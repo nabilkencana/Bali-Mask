@@ -57,11 +57,10 @@ interface GeneratedDetailMaps {
 
 // Bangun peta detail PBR (normal ukiran, kasar/halus per area, dan kilau emas) dari tekstur warna topeng.
 // Dikerjakan sekali di canvas lokal saat model dimuat sehingga tetap ringan di 60 FPS tanpa file tambahan.
-function buildDetailMaps(sourceMap: THREE.Texture, maxAnisotropy: number): GeneratedDetailMaps | null {
+function buildDetailMaps(sourceMap: THREE.Texture, maxAnisotropy: number, size = 1024): GeneratedDetailMaps | null {
   const img = sourceMap.image as (HTMLImageElement | ImageBitmap | HTMLCanvasElement | undefined);
   if (!img || typeof document === "undefined") return null;
 
-  const size = 1024;
   const srcCanvas = document.createElement("canvas");
   srcCanvas.width = size;
   srcCanvas.height = size;
@@ -222,6 +221,7 @@ function upgradeToLacquerMaterial(
   source: THREE.Material,
   maxAnisotropy: number,
   extraTextures: Set<THREE.Texture>,
+  detailSize = 1024,
 ): THREE.MeshPhysicalMaterial {
   const src = source as THREE.MeshStandardMaterial;
   const map = src.map ?? null;
@@ -231,7 +231,7 @@ function upgradeToLacquerMaterial(
     map.needsUpdate = true;
   }
 
-  const detail = !src.normalMap && map ? buildDetailMaps(map, maxAnisotropy) : null;
+  const detail = !src.normalMap && map && detailSize > 0 ? buildDetailMaps(map, maxAnisotropy, detailSize) : null;
   if (detail) {
     extraTextures.add(detail.normalMap);
     extraTextures.add(detail.roughnessMap);
@@ -261,7 +261,11 @@ function upgradeToLacquerMaterial(
 }
 
 // Lazy load satu file GLB topeng dan normalisasi ukurannya ke dimensi 1x1x? sehingga auto-fit mengatur cm asli.
-export async function loadMaskAsset(entry: MaskCatalogEntry, maxAnisotropy = 4): Promise<MaskAssetHandle> {
+export async function loadMaskAsset(
+  entry: MaskCatalogEntry,
+  maxAnisotropy = 4,
+  detailSize = 1024,
+): Promise<MaskAssetHandle> {
   const loader = new GLTFLoader();
   const gltf = await loader.loadAsync(entry.url);
 
@@ -305,7 +309,7 @@ export async function loadMaskAsset(entry: MaskCatalogEntry, maxAnisotropy = 4):
       const cached = upgradedMap.get(srcMat);
       if (cached) return cached;
       oldMaterials.add(srcMat);
-      const phys = upgradeToLacquerMaterial(srcMat, maxAnisotropy, textures);
+      const phys = upgradeToLacquerMaterial(srcMat, maxAnisotropy, textures, detailSize);
       if (phys.map) textures.add(phys.map);
       if (phys.normalMap) textures.add(phys.normalMap);
       upgradedMap.set(srcMat, phys);
